@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-11-29T21:18:10.912Z",
+  "generatedAt": "2026-12-01T03:53:03.770Z",
   "note": "Automated multi-source observation. The canonical table remains hand-verified against vendor pages; per-row `agreement` states how the sources relate. Never treat an aggregator value as vendor truth.",
   "canonicalTableVersion": 5,
   "sources": {
     "litellm": {
       "url": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
-      "fetchedAt": "2026-11-29T21:18:10.912Z"
+      "fetchedAt": "2026-12-01T03:53:03.770Z"
     },
     "modelsDev": {
       "url": "https://models.dev/api.json",
-      "fetchedAt": "2026-11-29T21:18:10.912Z"
+      "fetchedAt": "2026-12-01T03:53:03.770Z"
     }
   },
   "models": {
@@ -331,13 +331,7 @@
         "output": 15,
         "cacheRead": 0.3
       },
-      "modelsDev": {
-        "provider": "anthropic",
-        "input": 3,
-        "output": 15,
-        "cacheRead": 0.3,
-        "cacheCreation": 3.75
-      },
+      "modelsDev": null,
       "agreement": "all-agree"
     },
     "claude-sonnet-4-6": {
@@ -696,9 +690,9 @@
       },
       "litellm": {
         "key": "gemini/gemini-4-argon",
-        "input": 2,
-        "output": 10,
-        "cacheRead": 0.09999999999999999
+        "input": 4,
+        "output": 20,
+        "cacheRead": 0.19999999999999998
       },
       "modelsDev": {
         "provider": "google",
@@ -707,7 +701,7 @@
         "cacheRead": 0.1,
         "cacheCreation": null
       },
-      "agreement": "all-agree"
+      "agreement": "sources-disagree"
     },
     "gemini-4-carbon": {
       "canonical": {
@@ -719,9 +713,9 @@
       },
       "litellm": {
         "key": "gemini/gemini-4-carbon",
-        "input": 2,
-        "output": 10,
-        "cacheRead": 0.09999999999999999
+        "input": 4,
+        "output": 20,
+        "cacheRead": 0.19999999999999998
       },
       "modelsDev": {
         "provider": "google",
@@ -730,7 +724,7 @@
         "cacheRead": 0.1,
         "cacheCreation": null
       },
-      "agreement": "all-agree"
+      "agreement": "sources-disagree"
     },
     "gemini-flash-latest": {
       "canonical": {
