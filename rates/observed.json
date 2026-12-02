@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-01T03:53:03.770Z",
+  "generatedAt": "2026-12-02T11:48:55.647Z",
   "note": "Automated multi-source observation. The canonical table remains hand-verified against vendor pages; per-row `agreement` states how the sources relate. Never treat an aggregator value as vendor truth.",
   "canonicalTableVersion": 5,
   "sources": {
     "litellm": {
       "url": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
-      "fetchedAt": "2026-12-01T03:53:03.770Z"
+      "fetchedAt": "2026-12-02T11:48:55.647Z"
     },
     "modelsDev": {
       "url": "https://models.dev/api.json",
-      "fetchedAt": "2026-12-01T03:53:03.770Z"
+      "fetchedAt": "2026-12-02T11:48:55.647Z"
     }
   },
   "models": {
@@ -465,12 +465,12 @@
       },
       "modelsDev": {
         "provider": "google",
-        "input": 1.25,
-        "output": 10,
-        "cacheRead": 0.125,
+        "input": 0.75,
+        "output": 3.75,
+        "cacheRead": 0.075,
         "cacheCreation": null
       },
-      "agreement": "all-agree"
+      "agreement": "sources-disagree"
     },
     "gemini-3-flash": {
       "canonical": {
@@ -696,12 +696,12 @@
       },
       "modelsDev": {
         "provider": "google",
-        "input": 2,
-        "output": 10,
-        "cacheRead": 0.1,
+        "input": 4,
+        "output": 20,
+        "cacheRead": 0.2,
         "cacheCreation": null
       },
-      "agreement": "sources-disagree"
+      "agreement": "drifts-from-canonical"
     },
     "gemini-4-carbon": {
       "canonical": {
@@ -719,12 +719,12 @@
       },
       "modelsDev": {
         "provider": "google",
-        "input": 2,
-        "output": 10,
-        "cacheRead": 0.1,
+        "input": 4,
+        "output": 20,
+        "cacheRead": 0.2,
         "cacheCreation": null
       },
-      "agreement": "sources-disagree"
+      "agreement": "drifts-from-canonical"
     },
     "gemini-flash-latest": {
       "canonical": {
@@ -1260,18 +1260,18 @@
       },
       "litellm": {
         "key": "gpt-5.6",
-        "input": 4,
-        "output": 20,
-        "cacheRead": 0.39999999999999997
+        "input": 5,
+        "output": 30,
+        "cacheRead": 0.5
       },
       "modelsDev": {
         "provider": "openai",
-        "input": 4,
-        "output": 20,
-        "cacheRead": 0.4,
-        "cacheCreation": 5
+        "input": 5,
+        "output": 30,
+        "cacheRead": 0.5,
+        "cacheCreation": 6.25
       },
-      "agreement": "all-agree"
+      "agreement": "drifts-from-canonical"
     },
     "gpt-5.6-cyber": {
       "canonical": {
@@ -1323,18 +1323,18 @@
       },
       "litellm": {
         "key": "gpt-5.6-sol",
-        "input": 4,
-        "output": 20,
-        "cacheRead": 0.39999999999999997
+        "input": 5,
+        "output": 30,
+        "cacheRead": 0.5
       },
       "modelsDev": {
         "provider": "openai",
-        "input": 4,
-        "output": 20,
-        "cacheRead": 0.4,
-        "cacheCreation": 5
+        "input": 5,
+        "output": 30,
+        "cacheRead": 0.5,
+        "cacheCreation": 6.25
       },
-      "agreement": "all-agree"
+      "agreement": "drifts-from-canonical"
     },
     "gpt-5.6-terra": {
       "canonical": {
