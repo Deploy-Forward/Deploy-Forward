@@ -12,7 +12,7 @@ every model and every harness, and — when you opt in — the public
 ## What this tool does to your machine — read this first
 
 This CLI reads your local agent session stores (Claude Code, Codex, Grok CLI, pi,
-OpenClaw, opencode, Hermes, Copilot CLI, Gemini CLI) and parses them for **counters
+OpenClaw, opencode, Hermes, Copilot CLI, Gemini CLI, Antigravity CLI) and parses them for **counters
 and timestamps**. Agent transcripts often sit next to sensitive material, so be
 explicit about the risk model before running anything:
 
@@ -37,8 +37,8 @@ No account, no network, loopback only. Pinned to an exact version on purpose: an
 exact version is what you can audit, and what the provenance attestation signs.
 
 ```sh
-npx --yes deploy-forward@0.26.12 usage    # per-model table, vendor limit lanes, api-equivalent spend
-npx --yes deploy-forward@0.26.12 serve    # the same view as a local web page at 127.0.0.1:4780
+npx --yes deploy-forward@0.26.14 usage    # per-model table, vendor limit lanes, api-equivalent spend
+npx --yes deploy-forward@0.26.14 serve    # the same view as a local web page at 127.0.0.1:4780
 ```
 
 `npx --yes deploy-forward@latest` is the convenience path — fine once you trust the
@@ -49,7 +49,7 @@ Both surfaces render the same fold and the same limit lanes from one shared seam
 they can never disagree.
 
 **Want the [Board](https://leaderboard.deployforward.dev)?** That is the optional
-step: run `npx --yes deploy-forward@0.26.12` bare and it will show you the capture
+step: run `npx --yes deploy-forward@0.26.14` bare and it will show you the capture
 contract, then **ask** whether to put this device's usage on the board — GitHub
 device-flow sign-in, hooks, and metadata sync happen only after that yes. Declining
 keeps everything local; `logout` and `uninstall` fully withdraw consent later.
@@ -60,7 +60,7 @@ keeps everything local; `logout` and `uninstall` fully withdraw consent later.
 
 | Directory | What it is |
 | --- | --- |
-| [`tracker/`](./tracker/) | The `deploy-forward` npm CLI: nine harness adapters, hooks integration, the local usage/spend view, sync. Start at its [README](./tracker/README.md). |
+| [`tracker/`](./tracker/) | The `deploy-forward` npm CLI: ten harness adapters, hooks integration, the local usage/spend view, sync. Start at its [README](./tracker/README.md). |
 | [`usage-core/`](./usage-core/) | The canonical pricing table, tier bands, context windows, and spend math — dated, provenance-commented, versioned. |
 | [`contract/`](./contract/) | The capture standard: the [wire schema](./contract/wire.schema.json), [wire semantics](./contract/WIRE.md), [privacy guarantees](./contract/PRIVACY.md), and the [harness registry + adapter contract](./contract/REGISTRY.md). |
 
@@ -87,7 +87,7 @@ audit it, fork it. A number you cannot check is a number you should not report.
 flowchart TB
     subgraph open["YOUR MACHINE — this repository, MIT"]
         direction TB
-        logs["Agent session logs<br/>Claude Code · Codex · Grok · pi · OpenClaw<br/>opencode · Hermes · Copilot CLI · Gemini CLI"]
+        logs["Agent session logs<br/>Claude Code · Codex · Grok · pi · OpenClaw<br/>opencode · Hermes · Copilot CLI · Gemini CLI · Antigravity CLI"]
         hooks["Hooks — live presence"]
         cli["deploy-forward CLI<br/>parse locally → active/idle → cumulative session totals"]
         logs --> cli
@@ -119,12 +119,12 @@ carrying counts and timestamps. Everything inside the green box is this reposito
 everything in the dashed box is the closed service, which treats every submission as
 untrusted input (see [`contract/WIRE.md`](./contract/WIRE.md)).
 
-Eleven tool ids are accepted by the service (the wire schema's `tool` enum):
+Twelve tool ids are accepted by the service (the wire schema's `tool` enum):
 `claude_code`, `codex`, `grok`, `cursor`, `vscode`, `pi`, `openclaw`, `opencode`,
-`hermes`, `copilot`, `gemini` — an unrecognized id is never trusted raw. Local
-adapters live one per harness in `tracker/src/` (`codex.ts`, `grok.ts`, `pi.ts`,
-`openclaw.ts`, `opencode.ts`, `hermes.ts`, `copilot.ts`, `gemini.ts`), with Claude
-Code handled by `jsonl.ts`. Cursor has no local adapter: its lane imports the
+`hermes`, `copilot`, `gemini`, `antigravity` — an unrecognized id is never trusted
+raw. Local adapters live one per harness in `tracker/src/` (`codex.ts`, `grok.ts`,
+`pi.ts`, `openclaw.ts`, `opencode.ts`, `hermes.ts`, `copilot.ts`, `gemini.ts`,
+`antigravity.ts`), with Claude Code handled by `jsonl.ts`. Cursor has no local adapter: its lane imports the
 vendor's own account export, because local Cursor token data is unreliable.
 `vscode` is a time-only signal from a separate extension.
 

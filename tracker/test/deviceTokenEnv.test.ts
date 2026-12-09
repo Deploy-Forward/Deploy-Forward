@@ -56,6 +56,7 @@ const PROVIDER_HOME_KEYS = [
   // session plus one real one). Every entry added to a provider-site list in src/ must be
   // added here in the same change, or this suite silently stops being hermetic.
   "DF_GEMINI_HOME",
+  "DF_ANTIGRAVITY_HOME",
 ] as const;
 
 /** Pin DF_HOME, DF_DEVICE_TOKEN, DF_CLAUDE_SETTINGS and every provider home; capture the

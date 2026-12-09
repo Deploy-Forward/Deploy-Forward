@@ -31,6 +31,44 @@ running the same command:
 
 Hooks never block or print into your Claude session (fire-and-forget, errors ignored).
 
+## Every other harness is scan-only
+
+The four hooks above are the only hooks this package installs, and they go into Claude
+Code's settings file and nowhere else. (Grok CLI reads that same file through its own
+compatibility scan, so it runs them too; a beat from Grok reports `grok`.) No hook is
+installed for Codex, pi, OpenClaw, opencode, Hermes, Copilot CLI, Gemini CLI or
+Antigravity CLI. Their local stores are read the next time a sync runs for any reason:
+a sync one of the hooks above triggered, the `start` monitor, or
+`npx --yes deploy-forward@latest sync`.
+
+**Antigravity CLI specifically.** No Antigravity lifecycle hook is installed, and this
+package never writes to any Antigravity or Gemini settings or hooks file. Capture is a
+read of one transcript file per conversation under
+`~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/`
+(`transcript_full.jsonl`, or `transcript.jsonl` when the full one is absent; the
+`chunks/` copies are never opened). Only seven fields of each line are read: `type`,
+`step_index`, `created_at`, `model`, `input_tokens`, `cache_read_tokens` and
+`output_tokens`. Because there is no hook, an Antigravity conversation sends no
+"building now" presence ping, and its totals reach the Board only at the next sync.
+
+What is known about Antigravity's own hook mechanism, and how well:
+
+- **Documented by the vendor, not verified here.** Google's hooks page
+  (antigravity.google/docs/hooks, read 2026-12-07) describes `SessionStart`,
+  `PreToolUse`, `PostToolUse`, `PreInvocation`, `PostInvocation` and `Stop` events,
+  with `command` as the only handler type and a JSON payload on stdin that includes the
+  transcript path and the model name. For the CLI it says hooks load from
+  `.agents/hooks.json` in a project, `~/.gemini/config/hooks.json` globally, or a
+  plugin's `hooks.json`, and that hooks placed in the CLI's own `settings.json` are not
+  loaded.
+- **Not confirmed on an installed CLI.** `agy --help` lists no hooks flag or
+  subcommand, and no session was run to check that a hook actually fires. The page
+  documents no event for "the user sent a prompt", and it does not say how the
+  per-model-call events map to a turn.
+
+A presence hook for Antigravity would therefore be a separate, opt-in change made only
+after that mechanism is verified on a real install. Nothing in this release adds one.
+
 ## What we read about your login (and what we never read)
 
 Claude Code's authentication order puts `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`

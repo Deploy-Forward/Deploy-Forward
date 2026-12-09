@@ -105,6 +105,26 @@ test("2026-11-10 rebase: Claude Fable 5.2 / Mythos 5.2 and Gemini 4 Carbon resol
   assert.equal(contextWindowForModel("gemini-4-carbon"), 1_048_576);
 });
 
+test("2026-12-07 rebase: the eight new ids resolve to their own catalog windows", () => {
+  // models.dev openai limit.context 1,050,000 for all four (read 2026-12-07); LiteLLM lists
+  // max_input_tokens 922,000 (input-only) -- same convention as gpt-6.1-terra above.
+  // gpt-6.2-astra-law has no models.dev row; LiteLLM lists the same 922,000 input as its siblings.
+  for (const id of ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.2-astra-healthcare", "gpt-6-astra-healthcare", "gpt-6.2-sol-healthcare", "gpt-6.1-sol-healthcare", "gpt-6.2-astra-law"]) {
+    assert.equal(contextWindowForModel(id), 1_050_000, id);
+  }
+  // models.dev google row and LiteLLM gemini/ rows both 1,048,576 (read 2026-12-07).
+  assert.equal(contextWindowForModel("gemini-4-neon"), 1_048_576);
+  assert.equal(contextWindowForModel("gemini-4-hydrogen"), 1_048_576);
+  // The effort-suffixed ids Antigravity CLI records carry their base model's window.
+  assert.equal(CONTEXT_WINDOWS["gemini-4-carbon-high"], 1_048_576);
+  assert.equal(CONTEXT_WINDOWS["gemini-4-neon-high"], 1_048_576);
+  assert.equal(contextWindowForModel("gemini-4-carbon-high"), 1_048_576);
+  assert.equal(contextWindowForModel("gemini-4-neon-high"), 1_048_576);
+  // models.dev zai limit.context 1,000,000 (read 2026-12-07); LiteLLM has no row yet.
+  assert.equal(contextWindowForModel("glm-5.4"), 1_000_000);
+  assert.equal(contextWindowForModel("glm-5.3-flashx-legal"), 1_000_000);
+});
+
 test("every model id the CLI prices (PRICES) also has a resolvable context window", () => {
   // The surface that prices a model must also know its window -- a model that shows up
   // in `usage --cost` but silently has no window would be the context-capacity analog

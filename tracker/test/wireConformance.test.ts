@@ -105,7 +105,7 @@ function validatePayload(payload: Json): string[] {
 // Synthetic sessions — the seam is toIngest ∘ schema, not the parsers
 // ---------------------------------------------------------------------------
 
-const TOOLS: ToolName[] = ["claude_code", "codex", "grok", "pi", "openclaw", "opencode", "hermes", "copilot", "gemini"];
+const TOOLS: ToolName[] = ["claude_code", "codex", "grok", "pi", "openclaw", "opencode", "hermes", "copilot", "gemini", "antigravity"];
 
 function minimalSession(tool: ToolName): SessionSummary {
   return {
@@ -170,7 +170,7 @@ function asPayload(sessions: SessionSummary[]): Json {
 // Conformance: every parsed harness's wire output validates
 // ---------------------------------------------------------------------------
 
-test("wire conformance: a minimal session from each of the nine harnesses validates", () => {
+test("wire conformance: a minimal session from each of the ten harnesses validates", () => {
   for (const tool of TOOLS) {
     const errors = validatePayload(asPayload([minimalSession(tool)]));
     assert.deepEqual(errors, [], `${tool}: ${errors.join("; ")}`);

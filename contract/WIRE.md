@@ -44,8 +44,8 @@ Content-Type: application/json
 The full field list, types, and per-field semantics live in the schema; the
 load-bearing semantics are:
 
-- **`tool`** — the harness id. The server accepts eleven ids; the reference tracker
-  currently emits nine (see [`REGISTRY.md`](./REGISTRY.md)).
+- **`tool`** — the harness id. The server accepts twelve ids; the reference tracker
+  currently emits ten (see [`REGISTRY.md`](./REGISTRY.md)).
 - **`toolSessionId`** — the harness's own session id, `^[A-Za-z0-9._:-]{1,128}$`. An id
   outside this charset is a hard reject (it is a storage-path component).
 - **`tokens` / `models[]`** — raw counters as the harness recorded them. Adapters never

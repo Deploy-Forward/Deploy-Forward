@@ -537,6 +537,8 @@ function pinnedEnv(home: string, projects: string): Record<string, string | unde
     DF_OPENCODE_HOME: join(projects, "no-opencode-here"),
     DF_HERMES_HOME: join(projects, "no-hermes-here"),
     DF_COPILOT_HOME: join(projects, "no-copilot-here"),
+    DF_GEMINI_HOME: join(projects, "no-gemini-here"),
+    DF_ANTIGRAVITY_HOME: join(projects, "no-antigravity-here"),
   };
   for (const [k, v] of Object.entries(pins)) {
     prev[k] = process.env[k];

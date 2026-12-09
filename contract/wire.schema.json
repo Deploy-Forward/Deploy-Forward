@@ -307,9 +307,10 @@
             "opencode",
             "hermes",
             "copilot",
-            "gemini"
+            "gemini",
+            "antigravity"
           ],
-          "description": "The harness that produced the session. The set the server accepts; the reference tracker currently emits nine of these (not cursor/vscode)."
+          "description": "The harness that produced the session. The set the server accepts; the reference tracker currently emits ten of these (not cursor/vscode)."
         },
         "toolSessionId": {
           "type": "string",

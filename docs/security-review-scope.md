@@ -18,8 +18,9 @@ the report published in full regardless of findings.
 
 ### 1. What do the parsers actually read?
 
-The nine harness adapters (`tracker/src/jsonl.ts`, `codex.ts`, `grok.ts`, `pi.ts`,
-`openclaw.ts`, `opencode.ts`, `hermes.ts`, `copilot.ts`, `gemini.ts`) walk home
+The ten harness adapters (`tracker/src/jsonl.ts`, `codex.ts`, `grok.ts`, `pi.ts`,
+`openclaw.ts`, `opencode.ts`, `hermes.ts`, `copilot.ts`, `gemini.ts`,
+`antigravity.ts`) walk home
 directories and parse JSONL and SQLite stores. Verify:
 
 - Adapters extract counters, ids, and timestamps only — no message bodies, no file

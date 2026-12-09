@@ -28,7 +28,9 @@ import {
   dayRowsToJson,
   PRICES,
   readLocalModelRows,
+  readAllHarnessSummaries,
 } from "../src/usageView.ts";
+import type { TrackerState } from "../src/config.ts";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -124,6 +126,10 @@ test("readLocalModelRows folds adapter harnesses too — a pi corpus's models ap
     DF_HERMES_HOME: join(empty, "no-hermes"),
     DF_COPILOT_HOME: join(empty, "no-copilot"),
     DF_PI_HOME: piHome,
+    // Gemini CLI and Antigravity are folded here too: without these pins this test
+    // would read the real stores on a machine that has them.
+    DF_GEMINI_HOME: join(empty, "no-gemini"),
+    DF_ANTIGRAVITY_HOME: join(empty, "no-antigravity"),
   };
   const saved: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(PINS)) {
@@ -145,6 +151,114 @@ test("readLocalModelRows folds adapter harnesses too — a pi corpus's models ap
     }
     rmSync(empty, { recursive: true, force: true });
     rmSync(piHome, { recursive: true, force: true });
+  }
+});
+
+/** Pin EVERY discoverable home to an empty temp dir, then apply the overrides. Returns
+ *  the restore function. Same lesson as the syncOnce suite: an unpinned home means the
+ *  test reads the real machine. */
+function pinAllHarnessHomes(empty: string, overrides: Record<string, string>): () => void {
+  const pins: Record<string, string> = {
+    DF_CLAUDE_PROJECTS: join(empty, "no-claude"),
+    DF_CODEX_SESSIONS: join(empty, "no-codex"),
+    DF_GROK_HOME: join(empty, "no-grok"),
+    DF_PI_HOME: join(empty, "no-pi"),
+    DF_OPENCLAW_HOME: join(empty, "no-openclaw"),
+    DF_OPENCODE_HOME: join(empty, "no-opencode"),
+    DF_HERMES_HOME: join(empty, "no-hermes"),
+    DF_COPILOT_HOME: join(empty, "no-copilot"),
+    DF_GEMINI_HOME: join(empty, "no-gemini"),
+    DF_ANTIGRAVITY_HOME: join(empty, "no-antigravity"),
+    ...overrides,
+  };
+  const saved: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(pins)) {
+    saved[k] = process.env[k];
+    process.env[k] = v;
+  }
+  return () => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+}
+
+const USAGE_STATE = { repoHmacKey: "test-key", gapMs: 5 * 60_000, cursors: {}, threadDigests: {} } as unknown as TrackerState;
+
+test("readAllHarnessSummaries lists Antigravity: an Antigravity conversation appears under its own harness name", () => {
+  // Fixture lines are invented; only the folder layout mirrors the real tool.
+  const empty = mkdtempSync(join(tmpdir(), "df-uv-empty-"));
+  const agyHome = mkdtempSync(join(tmpdir(), "df-uv-agy-"));
+  const uuid = "0a1b2c3d-1111-4222-8333-444455556666";
+  const logs = join(agyHome, "brain", uuid, ".system_generated", "logs");
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(
+    join(logs, "transcript_full.jsonl"),
+    [
+      JSON.stringify({ step_index: 0, type: "USER_INPUT", created_at: "2026-03-10T10:00:00.000Z", content: "invented prompt" }),
+      JSON.stringify({ step_index: 1, type: "PLANNER_RESPONSE", created_at: "2026-03-10T10:00:20.000Z", model: "agy-model-a", input_tokens: 3419, cache_read_tokens: 9165, output_tokens: 412 }),
+    ].join("\n") + "\n",
+  );
+  const restore = pinAllHarnessHomes(empty, { DF_ANTIGRAVITY_HOME: agyHome });
+  try {
+    const harnesses = readAllHarnessSummaries(USAGE_STATE);
+    const agy = harnesses.find((h) => h.name === "Antigravity");
+    assert.ok(agy, `usage must list Antigravity; got ${harnesses.map((h) => h.name).join(", ")}`);
+    assert.equal(agy!.summaries.length, 1);
+    assert.equal(agy!.summaries[0].tool, "antigravity");
+    assert.deepEqual(agy!.summaries[0].tokens, { input: 3419, output: 412, cacheRead: 9165, cacheCreation: 0 });
+    // No other harness picked the same file up (it is a .jsonl, but it is not Claude's).
+    const others = harnesses.filter((h) => h.name !== "Antigravity").flatMap((h) => h.summaries);
+    assert.deepEqual(others, [], "the Antigravity transcript is counted once, under Antigravity only");
+    const row = foldModelRows(harnesses.flatMap((h) => h.summaries)).rows.find((r) => r.model === "agy-model-a");
+    assert.ok(row, "the conversation's model appears in the usage table fold");
+    assert.equal(row!.input, 3419);
+    assert.equal(row!.cacheRead, 9165);
+  } finally {
+    restore();
+    rmSync(empty, { recursive: true, force: true });
+    rmSync(agyHome, { recursive: true, force: true });
+  }
+});
+
+test("readAllHarnessSummaries lists Gemini CLI: a Gemini session appears under its own harness name", () => {
+  // The Gemini CLI adapter already syncs; this pins that the local usage view folds it too.
+  const empty = mkdtempSync(join(tmpdir(), "df-uv-empty-"));
+  const geminiHome = mkdtempSync(join(tmpdir(), "df-uv-gemini-"));
+  const chats = join(geminiHome, "tmp", "proj-a", "chats");
+  mkdirSync(chats, { recursive: true });
+  writeFileSync(
+    join(chats, "session-1.json"),
+    JSON.stringify({
+      sessionId: "sess-uv-gemini",
+      projectHash: "a".repeat(64),
+      startTime: "2026-02-22T03:20:00.000Z",
+      lastUpdated: "2026-02-22T03:20:10.000Z",
+      messages: [
+        { id: "u1", timestamp: "2026-02-22T03:20:00.000Z", type: "user", content: "invented prompt" },
+        {
+          id: "g1", timestamp: "2026-02-22T03:20:10.000Z", type: "gemini", model: "gemini-model-x",
+          tokens: { input: 1000, output: 51, cached: 800, thoughts: 0, tool: 0, total: 1051 },
+        },
+      ],
+    }),
+  );
+  // DF_ANTIGRAVITY_HOME stays pinned to an empty dir, so the Gemini home's own
+  // antigravity-cli subfolder is not what keeps this test hermetic.
+  const restore = pinAllHarnessHomes(empty, { DF_GEMINI_HOME: geminiHome });
+  try {
+    const harnesses = readAllHarnessSummaries(USAGE_STATE);
+    const gemini = harnesses.find((h) => h.name === "Gemini");
+    assert.ok(gemini, `usage must list Gemini; got ${harnesses.map((h) => h.name).join(", ")}`);
+    assert.equal(gemini!.summaries.length, 1);
+    assert.equal(gemini!.summaries[0].tool, "gemini");
+    // Gemini's cached count is a subset of its prompt: 1000 - 800 fresh, 800 cache read.
+    assert.deepEqual(gemini!.summaries[0].tokens, { input: 200, output: 51, cacheRead: 800, cacheCreation: 0 });
+  } finally {
+    restore();
+    rmSync(empty, { recursive: true, force: true });
+    rmSync(geminiHome, { recursive: true, force: true });
   }
 });
 

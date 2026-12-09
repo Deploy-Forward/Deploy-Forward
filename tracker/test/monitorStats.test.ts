@@ -8,6 +8,8 @@ import {
   isOpencodeDbPath,
   isHermesDbPath,
   isCopilotDbPath,
+  isGeminiSessionPath,
+  isAntigravityTranscriptPath,
   monitorStats,
 } from "../src/monitorStats.ts";
 
@@ -62,7 +64,48 @@ test("monitorStats classifies Copilot db paths on Windows and POSIX", () => {
   assert.equal(isCopilotDbPath("/home/m/.copilot/turns.db"), false);
 });
 
-test("monitorStats reports provider-specific file and session counts (all eight providers)", () => {
+test("monitorStats classifies Gemini CLI session paths on Windows and POSIX", () => {
+  assert.equal(isGeminiSessionPath("C:\\Users\\m\\.gemini\\tmp\\proj-a\\chats\\session-2026-02-22T03-20-abc.json"), true);
+  assert.equal(isGeminiSessionPath("/home/m/.gemini/tmp/proj-a/chats/session-2026-02-22T03-20-abc.json"), true);
+  // A DF_GEMINI_HOME override moves the home prefix, not the tmp/<project>/chats layout.
+  assert.equal(isGeminiSessionPath("/var/df-gemini-home/tmp/proj-b/chats/session-1.json"), true);
+  assert.equal(isGeminiSessionPath("/home/m/.gemini/settings.json"), false);
+  assert.equal(isGeminiSessionPath("C:\\Users\\m\\.claude\\projects\\repo\\s1.jsonl"), false);
+});
+
+test("monitorStats classifies Antigravity transcript paths on Windows and POSIX", () => {
+  const uuid = "0a1b2c3d-1111-4222-8333-444455556666";
+  assert.equal(isAntigravityTranscriptPath(`C:\\Users\\m\\.gemini\\antigravity-cli\\brain\\${uuid}\\.system_generated\\logs\\transcript_full.jsonl`), true);
+  assert.equal(isAntigravityTranscriptPath(`/home/m/.gemini/antigravity-cli/brain/${uuid}/.system_generated/logs/transcript.jsonl`), true);
+  // A DF_ANTIGRAVITY_HOME override moves the home prefix, not the brain/<uuid> layout.
+  assert.equal(isAntigravityTranscriptPath(`/var/df-agy-home/brain/${uuid}/.system_generated/logs/transcript_full.jsonl`), true);
+  // Chunk copies are never a cursor'd file, so they must never classify here.
+  assert.equal(isAntigravityTranscriptPath(`/home/m/.gemini/antigravity-cli/brain/${uuid}/.system_generated/logs/chunks/transcript_full/0.jsonl`), false);
+  assert.equal(isAntigravityTranscriptPath("C:\\Users\\m\\.claude\\projects\\repo\\transcript.jsonl"), false);
+});
+
+test("monitorStats does not count Gemini CLI or Antigravity files and sessions as Claude", () => {
+  const stats = monitorStats({
+    cursors: {
+      "C:\\Users\\m\\.gemini\\tmp\\proj-a\\chats\\session-1.json": { byteOffset: 1 },
+      "C:\\Users\\m\\.gemini\\antigravity-cli\\brain\\0a1b2c3d-1111-4222-8333-444455556666\\.system_generated\\logs\\transcript_full.jsonl": { byteOffset: 1 },
+      "/home/m/.gemini/antigravity-cli/brain/9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff/.system_generated/logs/transcript.jsonl": { byteOffset: 1 },
+    },
+    threadDigests: {
+      "gemini_sess-ge": "a",
+      "antigravity_0a1b2c3d-1111-4222-8333-444455556666": "b",
+      "antigravity_9f8e7d6c-aaaa-4bbb-8ccc-ddddeeeeffff": "c",
+    },
+  });
+  assert.equal(stats.files.claude, 0, "a transcript .jsonl outside ~/.claude is not a Claude file");
+  assert.equal(stats.sessions.claude, 0);
+  assert.equal(stats.files.gemini, 1);
+  assert.equal(stats.sessions.gemini, 1);
+  assert.equal(stats.files.antigravity, 2);
+  assert.equal(stats.sessions.antigravity, 2);
+});
+
+test("monitorStats reports provider-specific file and session counts (all ten providers)", () => {
   const stats = monitorStats({
     cursors: {
       "C:\\Users\\m\\.claude\\projects\\repo\\s1.jsonl": { byteOffset: 1 },
@@ -74,6 +117,8 @@ test("monitorStats reports provider-specific file and session counts (all eight 
       "C:\\Users\\m\\.local\\share\\opencode\\opencode.db": { byteOffset: 1 },
       "C:\\Users\\m\\.hermes\\state.db": { byteOffset: 1 },
       "C:\\Users\\m\\.copilot\\session-store.db": { byteOffset: 1 },
+      "C:\\Users\\m\\.gemini\\tmp\\proj-a\\chats\\session-1.json": { byteOffset: 1 },
+      "C:\\Users\\m\\.gemini\\antigravity-cli\\brain\\0a1b2c3d-1111-4222-8333-444455556666\\.system_generated\\logs\\transcript_full.jsonl": { byteOffset: 1 },
     },
     threadDigests: {
       "claude_code_s1": "a",
@@ -85,22 +130,24 @@ test("monitorStats reports provider-specific file and session counts (all eight 
       "opencode_sess-op": "g",
       "hermes_sess-he": "h",
       "copilot_sess-cop": "i",
+      "gemini_sess-ge": "j",
+      "antigravity_0a1b2c3d-1111-4222-8333-444455556666": "k",
       legacy_unknown: "ignored",
     },
   });
 
   assert.deepEqual(stats, {
-    files: { claude: 2, codex: 1, grok: 1, pi: 1, openclaw: 1, opencode: 1, hermes: 1, copilot: 1 },
-    sessions: { claude: 2, codex: 1, grok: 1, pi: 1, openclaw: 1, opencode: 1, hermes: 1, copilot: 1 },
+    files: { claude: 2, codex: 1, grok: 1, pi: 1, openclaw: 1, opencode: 1, hermes: 1, copilot: 1, gemini: 1, antigravity: 1 },
+    sessions: { claude: 2, codex: 1, grok: 1, pi: 1, openclaw: 1, opencode: 1, hermes: 1, copilot: 1, gemini: 1, antigravity: 1 },
   });
   assert.equal(
     formatProviderCounts(stats),
-    "files Claude 2 / Codex 1 / Grok 1 / pi 1 / OpenClaw 1 / opencode 1 / Hermes 1 / Copilot 1 | " +
-      "sessions Claude 2 / Codex 1 / Grok 1 / pi 1 / OpenClaw 1 / opencode 1 / Hermes 1 / Copilot 1",
+    "files Claude 2 / Codex 1 / Grok 1 / pi 1 / OpenClaw 1 / opencode 1 / Hermes 1 / Copilot 1 / Gemini 1 / Antigravity 1 | " +
+      "sessions Claude 2 / Codex 1 / Grok 1 / pi 1 / OpenClaw 1 / opencode 1 / Hermes 1 / Copilot 1 / Gemini 1 / Antigravity 1",
   );
 });
 
-test("formatProviderCounts hides Grok/pi/OpenClaw/opencode/Hermes/Copilot when untracked (never a false 'found nothing')", () => {
+test("formatProviderCounts hides Grok/pi/OpenClaw/opencode/Hermes/Copilot/Gemini/Antigravity when untracked (never a false 'found nothing')", () => {
   const stats = monitorStats({
     cursors: { "C:\\Users\\m\\.claude\\projects\\repo\\s1.jsonl": { byteOffset: 1 } },
     threadDigests: { claude_code_s1: "a" },

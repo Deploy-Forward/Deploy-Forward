@@ -1,6 +1,6 @@
 {
   "name": "deploy-forward",
-  "version": "0.26.12",
+  "version": "0.26.14",
   "description": "Deploy Forward tracker \u2014 ranks agentic engineers on what they ship. Measures your AI build time, tokens and outcomes locally (Claude Code; Codex next). Metadata only; never your code or prompts.",
   "license": "MIT",
   "type": "module",
@@ -29,7 +29,8 @@
     "eval:opencode": "node eval/opencode-audit.mjs",
     "eval:hermes": "node eval/hermes-audit.mjs",
     "eval:copilot": "node eval/copilot-audit.mjs",
-    "eval:gemini": "node eval/gemini-audit.mjs"
+    "eval:gemini": "node eval/gemini-audit.mjs",
+    "eval:antigravity": "node eval/antigravity-audit.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",

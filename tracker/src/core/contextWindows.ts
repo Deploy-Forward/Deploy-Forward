@@ -149,6 +149,8 @@ export const CONTEXT_WINDOWS: Record<string, number> = {
   "glm-5.3": 1_000_000,
   "glm-5.3-flash": 1_000_000,
   "glm-5.3-flashx": 1_000_000,
+  "glm-5.4": 1_000_000, // models.dev zai limit.context, read 2026-12-07; LiteLLM has no row yet
+  "glm-5.3-flashx-legal": 1_000_000, // models.dev zai limit.context, read 2026-12-07
   "glm-5.2": 1_000_000,
   "glm-5.1": 200_000,
   "glm-5": 204_800,
@@ -204,6 +206,17 @@ export const CONTEXT_WINDOWS: Record<string, number> = {
   // gpt-6-astra-law: no catalog entry anywhere (2026-11-01); typed from the gpt-6-astra
   // family window -- VERIFY-family.
   "gpt-6-astra-law": 1_050_000,
+  // 2026-12-07 rebase: models.dev openai limit.context 1,050,000 for all four (LiteLLM lists
+  // max_input_tokens 922,000, input-only) -- same convention as gpt-6.1-terra above.
+  "gpt-6.2-astra": 1_050_000,
+  "gpt-6.2-sol": 1_050_000,
+  "gpt-6.2-astra-healthcare": 1_050_000,
+  "gpt-6-astra-healthcare": 1_050_000,
+  "gpt-6.2-sol-healthcare": 1_050_000,
+  "gpt-6.1-sol-healthcare": 1_050_000,
+  // gpt-6.2-astra-law: no models.dev row (2026-12-07); LiteLLM max_input_tokens 922,000 like its
+  // siblings -> typed from the gpt-6.2-astra family window, the gpt-6-astra-law precedent.
+  "gpt-6.2-astra-law": 1_050_000,
   // gpt-6-rosalind: LiteLLM max_input_tokens 922,000 (2026-11-01); absent from models.dev
   // (trusted-access model). The only catalog figure available, used as-is.
   "gpt-6-rosalind": 922_000,
@@ -228,7 +241,13 @@ export const CONTEXT_WINDOWS: Record<string, number> = {
   // gemini-3-flash-preview / gemini-3.1-pro-preview are the vendor's own ids (D1 ruling:
   // a -preview id never borrows a family row, so each gets its own entry).
   "gemini-4-argon": 1_048_576,
+  "gemini-4-neon": 1_048_576, // models.dev google row + LiteLLM gemini/gemini-4-neon, read 2026-12-07
+  "gemini-4-hydrogen": 1_048_576, // models.dev google row + LiteLLM gemini/gemini-4-hydrogen, read 2026-12-07
   "gemini-4-carbon": 1_048_576, // models.dev google row + LiteLLM gemini/gemini-4-carbon, read 2026-11-10
+  // The effort-suffixed ids Antigravity CLI records: the base model's window (the suffix is
+  // read as an effort level, see their pricing rows). Explicit so a priced id has its own entry.
+  "gemini-4-carbon-high": 1_048_576,
+  "gemini-4-neon-high": 1_048_576,
   "gemini-3.1-pro-preview": 1_048_576,
   "gemini-3.1-flash-lite": 1_048_576,
   "gemini-3-flash-preview": 1_048_576,

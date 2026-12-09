@@ -24,8 +24,8 @@ test("registry: one row per parsed provider, ids unique and wire-valid", () => {
   const ids = PROVIDERS.map((p) => p.id);
   assert.deepEqual(
     [...ids].sort(),
-    ["claude_code", "codex", "copilot", "gemini", "grok", "hermes", "openclaw", "opencode", "pi"],
-    "exactly the nine parsed providers, no unregistered parsing",
+    ["antigravity", "claude_code", "codex", "copilot", "gemini", "grok", "hermes", "openclaw", "opencode", "pi"],
+    "exactly the ten parsed providers, no unregistered parsing",
   );
   assert.equal(new Set(ids).size, ids.length, "ids are unique");
   for (const p of PROVIDERS) {
@@ -50,6 +50,10 @@ test("registry: fingerprint gates exist exactly where a format collision is poss
   assert.equal(typeof byId.copilot.fingerprint, "function");
   // Gemini's ~/.gemini can be shadowed by non-CLI Gemini products — structural gate.
   assert.equal(typeof byId.gemini.fingerprint, "function");
+  // Antigravity lives inside the Gemini home, beside other products' files: structural gate.
+  assert.equal(typeof byId.antigravity.fingerprint, "function");
+  assert.equal(byId.antigravity.display, "Antigravity");
+  assert.equal(byId.antigravity.evalScript, "eval/antigravity-audit.mjs");
 });
 
 test("registry: home resolvers honor the hermetic env overrides", () => {
@@ -63,6 +67,7 @@ test("registry: home resolvers honor the hermetic env overrides", () => {
     hermes: process.env.DF_HERMES_HOME,
     copilot: process.env.DF_COPILOT_HOME,
     gemini: process.env.DF_GEMINI_HOME,
+    antigravity: process.env.DF_ANTIGRAVITY_HOME,
   };
   process.env.DF_PI_HOME = "/tmp/df-test-pi-home";
   process.env.DF_GROK_HOME = "/tmp/df-test-grok-home";
@@ -72,6 +77,7 @@ test("registry: home resolvers honor the hermetic env overrides", () => {
   process.env.DF_HERMES_HOME = "/tmp/df-test-hermes-home";
   process.env.DF_COPILOT_HOME = "/tmp/df-test-copilot-home";
   process.env.DF_GEMINI_HOME = "/tmp/df-test-gemini-home";
+  process.env.DF_ANTIGRAVITY_HOME = "/tmp/df-test-antigravity-home";
   try {
     assert.equal(byId.pi.home(), "/tmp/df-test-pi-home");
     assert.equal(byId.grok.home(), "/tmp/df-test-grok-home");
@@ -81,6 +87,7 @@ test("registry: home resolvers honor the hermetic env overrides", () => {
     assert.equal(byId.hermes.home(), "/tmp/df-test-hermes-home");
     assert.equal(byId.copilot.home(), "/tmp/df-test-copilot-home");
     assert.equal(byId.gemini.home(), "/tmp/df-test-gemini-home");
+    assert.equal(byId.antigravity.home(), "/tmp/df-test-antigravity-home");
     // Claude's resolver returns EXISTING roots only (possibly none on this machine) —
     // shape check, not content: the walker itself is covered by sync's own tests.
     assert.ok(Array.isArray(byId.claude_code.home()));
@@ -94,6 +101,7 @@ test("registry: home resolvers honor the hermetic env overrides", () => {
       ["hermes", "DF_HERMES_HOME"],
       ["copilot", "DF_COPILOT_HOME"],
       ["gemini", "DF_GEMINI_HOME"],
+      ["antigravity", "DF_ANTIGRAVITY_HOME"],
     ] as const) {
       if (prev[k] === undefined) delete process.env[env];
       else process.env[env] = prev[k];

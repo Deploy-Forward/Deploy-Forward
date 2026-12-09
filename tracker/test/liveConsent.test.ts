@@ -68,6 +68,8 @@ function pinnedEnv(home: string, projects: string): Record<string, string | unde
     DF_OPENCODE_HOME: join(projects, "no-opencode-here"),
     DF_HERMES_HOME: join(projects, "no-hermes-here"),
     DF_COPILOT_HOME: join(projects, "no-copilot-here"),
+    DF_GEMINI_HOME: join(projects, "no-gemini-here"),
+    DF_ANTIGRAVITY_HOME: join(projects, "no-antigravity-here"),
     // A paired + interactive run can self-heal hooks — an unpinned DF_CLAUDE_SETTINGS
     // would write into the REAL ~/.claude/settings.json (onboardingFreshness.test.ts's
     // hermeticity rule, carried forward here since every test below pairs the device).

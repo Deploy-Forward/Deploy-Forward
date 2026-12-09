@@ -8,7 +8,7 @@ export interface TokenCounts {
 }
 
 /** Agent tools the tracker can parse locally. Must be a subset of the server's VALID_TOOLS. */
-export type ToolName = "claude_code" | "codex" | "grok" | "pi" | "openclaw" | "opencode" | "hermes" | "copilot" | "gemini";
+export type ToolName = "claude_code" | "codex" | "grok" | "pi" | "openclaw" | "opencode" | "hermes" | "copilot" | "gemini" | "antigravity";
 
 /**
  * A bring-your-own model rate (L17), USD per MILLION tokens, typed by the user with

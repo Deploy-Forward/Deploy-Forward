@@ -51,6 +51,13 @@
  *     unparseable created_at, or non-numeric input/output tokens counts and is dropped
  *     entirely; a whole-db open/query failure is the separate, stronger `skipReason`
  *     signal (never folded into this ratio), same split as hermes.
+ *   - gemini: "gemini"-type MESSAGES only (user and info messages are excluded), plus a
+ *     whole-file parse or shape failure as one unit. A message whose tokens object is
+ *     renamed or absent counts.
+ *   - antigravity: PLANNER_RESPONSE lines only, plus unparseable lines other than a torn
+ *     final line. A planner response missing its numeric counters, its step index or a
+ *     parseable timestamp counts. Other line types are an open-ended plumbing universe
+ *     and are not drift.
  *
  * LOCAL-ONLY (spec §7.3 default): drift counters live in TrackerState on this machine
  * and are read by `status` and the monitor. Nothing here goes on the wire.
@@ -65,6 +72,7 @@ import { opencodeHome, isOfficialOpencodeHome } from "./opencode.js";
 import { hermesHome, isOfficialHermesCli } from "./hermes.js";
 import { copilotHome, isOfficialCopilotCli } from "./copilot.js";
 import { geminiHome, isOfficialGeminiCli } from "./gemini.js";
+import { antigravityHome, isOfficialAntigravityCli } from "./antigravity.js";
 import type { ToolName } from "./types.js";
 
 /** One scan's drift counters for one provider (the spec §5.2 contract). */
@@ -213,6 +221,20 @@ export const PROVIDERS: readonly ProviderManifest[] = [
     evalScript: "eval/gemini-audit.mjs",
     // Shape verified against one real store on one day — a single data point asserts
     // no version floor; left null rather than overclaiming.
+    minKnownGoodVersion: null,
+  },
+  {
+    id: "antigravity",
+    display: "Antigravity",
+    home: () => antigravityHome(), // antigravityHome() already resolves DF_ANTIGRAVITY_HOME
+    // The store sits inside the Gemini home beside other products' files, so the gate is
+    // structural: a chosen transcript whose first line has the documented line shape.
+    fingerprint: isOfficialAntigravityCli,
+    format: "jsonl transcripts (brain/<uuid>/.system_generated/logs/transcript_full.jsonl, else transcript.jsonl; logs/chunks never read)",
+    // Script committed; its reconciliation against a real store is the publish bar (the
+    // line shape was derived from ONE real store, 2026-12-07).
+    evalScript: "eval/antigravity-audit.mjs",
+    // The transcript carries no tool version, and one store asserts no floor.
     minKnownGoodVersion: null,
   },
 ];

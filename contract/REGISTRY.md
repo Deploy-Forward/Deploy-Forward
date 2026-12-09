@@ -5,7 +5,7 @@ status. The registry in code is `tracker/src/providers.ts` (`PROVIDERS`) — tha
 is the authority; this page explains it. A parser without a registry row is a contract
 violation, enforced by `tracker/test/providers.test.ts`.
 
-## Supported harnesses (9 parsed)
+## Supported harnesses (10 parsed)
 
 | Id | Harness | Format | Fingerprint gate | Eval status |
 | --- | --- | --- | --- | --- |
@@ -18,6 +18,7 @@ violation, enforced by `tracker/test/providers.test.ts`.
 | `opencode` | opencode | SQLite session totals | yes | committed, not yet corpus-run |
 | `hermes` | Hermes | SQLite `state.db` | yes | committed, not yet corpus-run |
 | `gemini` | Gemini CLI | whole-file JSON sessions | yes | committed, not yet corpus-run |
+| `antigravity` | Antigravity CLI | JSONL transcripts, one per conversation folder | yes | committed, not yet corpus-run |
 
 "Corpus-verified" means the committed eval script under `tracker/eval/` has been run
 against a real local corpus and reconciled by hand. "Committed, not yet corpus-run"
@@ -55,3 +56,16 @@ Add the parser in `tracker/src/`, add its `PROVIDERS` row, meet the seven points
 and extend the conformance test's tool list. The registry-completeness test fails until
 the row exists; the wire schema's `tool` enum is a server-side change and lands first
 (server before tracker, so an unknown tool id is never silently mislabeled).
+
+"Lands first" is a release rule, not a merge rule. The server that accepts the new id
+must be deployed, and read back as accepting it, before any tracker release that emits
+the id is published. Read it back by sending one synthetic session with the new id to a
+test account and checking the tool it was stored under. Merging both sides in one change
+does not satisfy the rule, because the tests can only see the code, not what is deployed.
+
+The reason is that the damage does not heal. A server that does not know an id stores
+the session under a different tool, and the tracker does not resend a session the server
+has accepted, so a session sent too early stays mislabeled after the server is upgraded.
+If that session later grows, it is sent again and stored a second time under its real
+id, and its tokens are counted twice. The reverse order is safe: a tracker that predates
+the id never emits it, and the accepted set only grows.

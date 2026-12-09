@@ -9,6 +9,8 @@ export interface ProviderCounts {
   opencode: number;
   hermes: number;
   copilot: number;
+  gemini: number;
+  antigravity: number;
 }
 
 export interface MonitorStats {
@@ -78,9 +80,33 @@ export function isCopilotDbPath(path: string): boolean {
   return path.replace(/\\/g, "/").toLowerCase().endsWith("/session-store.db");
 }
 
+/** Gemini CLI writes ONE JSON file per session under tmp/<projectDir>/chats/ (gemini.ts's
+ * header), so "files" counts real per-session cursors. Matched by the stable
+ * "/tmp/<projectDir>/chats/<name>.json" tail, never the home prefix (a DF_GEMINI_HOME
+ * override moves the home, not the layout). */
+export function isGeminiSessionPath(path: string): boolean {
+  return /\/tmp\/[^/]+\/chats\/[^/]+\.json$/.test(path.replace(/\\/g, "/").toLowerCase());
+}
+
+/** Antigravity CLI keeps one conversation per brain/<uuid>/ folder and sync.ts cursors
+ * exactly one transcript in it (antigravity.ts's header), so "files" counts
+ * conversations. Matched by the stable "/brain/<uuid>/.system_generated/logs/" tail with
+ * one of the two transcript names directly inside it, so a logs/chunks/ copy never
+ * matches, and never by the home prefix (a DF_ANTIGRAVITY_HOME override moves the home
+ * only). */
+export function isAntigravityTranscriptPath(path: string): boolean {
+  return /\/brain\/[^/]+\/\.system_generated\/logs\/transcript(_full)?\.jsonl$/.test(
+    path.replace(/\\/g, "/").toLowerCase(),
+  );
+}
+
+function zeroCounts(): ProviderCounts {
+  return { claude: 0, codex: 0, grok: 0, pi: 0, openclaw: 0, opencode: 0, hermes: 0, copilot: 0, gemini: 0, antigravity: 0 };
+}
+
 export function monitorStats(state: Pick<TrackerState, "cursors" | "threadDigests">): MonitorStats {
-  const files: ProviderCounts = { claude: 0, codex: 0, grok: 0, pi: 0, openclaw: 0, opencode: 0, hermes: 0, copilot: 0 };
-  const sessions: ProviderCounts = { claude: 0, codex: 0, grok: 0, pi: 0, openclaw: 0, opencode: 0, hermes: 0, copilot: 0 };
+  const files = zeroCounts();
+  const sessions = zeroCounts();
 
   for (const path of Object.keys(state.cursors ?? {})) {
     if (isCodexRolloutPath(path)) files.codex++;
@@ -93,6 +119,10 @@ export function monitorStats(state: Pick<TrackerState, "cursors" | "threadDigest
     else if (isOpencodeDbPath(path)) files.opencode++;
     else if (isHermesDbPath(path)) files.hermes++;
     else if (isCopilotDbPath(path)) files.copilot++;
+    // Both are per-session files outside ~/.claude. Without these two checks they fell
+    // through to the Claude count below.
+    else if (isGeminiSessionPath(path)) files.gemini++;
+    else if (isAntigravityTranscriptPath(path)) files.antigravity++;
     else files.claude++;
   }
 
@@ -108,13 +138,15 @@ export function monitorStats(state: Pick<TrackerState, "cursors" | "threadDigest
     else if (key.startsWith("opencode_")) sessions.opencode++;
     else if (key.startsWith("hermes_")) sessions.hermes++;
     else if (key.startsWith("copilot_")) sessions.copilot++;
+    else if (key.startsWith("gemini_")) sessions.gemini++;
+    else if (key.startsWith("antigravity_")) sessions.antigravity++;
     else if (key.startsWith("claude_code_")) sessions.claude++;
   }
 
   return { files, sessions };
 }
 
-/** Grok/pi/OpenClaw/opencode/Hermes/Copilot segments render only when actually tracked —
+/** Grok/pi/OpenClaw/opencode/Hermes/Copilot/Gemini/Antigravity segments render only when actually tracked —
  * a zero would read as "we looked and found nothing" on machines that never had that
  * CLI at all. */
 export function formatProviderCounts(stats: MonitorStats): string {
@@ -130,5 +162,9 @@ export function formatProviderCounts(stats: MonitorStats): string {
   const hermesSessions = stats.sessions.hermes > 0 ? ` / Hermes ${stats.sessions.hermes}` : "";
   const copilotFiles = stats.files.copilot > 0 ? ` / Copilot ${stats.files.copilot}` : "";
   const copilotSessions = stats.sessions.copilot > 0 ? ` / Copilot ${stats.sessions.copilot}` : "";
-  return `files Claude ${stats.files.claude} / Codex ${stats.files.codex}${grokFiles}${piFiles}${openclawFiles}${opencodeFiles}${hermesFiles}${copilotFiles} | sessions Claude ${stats.sessions.claude} / Codex ${stats.sessions.codex}${grokSessions}${piSessions}${openclawSessions}${opencodeSessions}${hermesSessions}${copilotSessions}`;
+  const geminiFiles = stats.files.gemini > 0 ? ` / Gemini ${stats.files.gemini}` : "";
+  const geminiSessions = stats.sessions.gemini > 0 ? ` / Gemini ${stats.sessions.gemini}` : "";
+  const antigravityFiles = stats.files.antigravity > 0 ? ` / Antigravity ${stats.files.antigravity}` : "";
+  const antigravitySessions = stats.sessions.antigravity > 0 ? ` / Antigravity ${stats.sessions.antigravity}` : "";
+  return `files Claude ${stats.files.claude} / Codex ${stats.files.codex}${grokFiles}${piFiles}${openclawFiles}${opencodeFiles}${hermesFiles}${copilotFiles}${geminiFiles}${antigravityFiles} | sessions Claude ${stats.sessions.claude} / Codex ${stats.sessions.codex}${grokSessions}${piSessions}${openclawSessions}${opencodeSessions}${hermesSessions}${copilotSessions}${geminiSessions}${antigravitySessions}`;
 }

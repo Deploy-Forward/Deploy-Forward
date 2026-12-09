@@ -69,6 +69,8 @@ const ENV_KEYS = [
   "DF_OPENCODE_HOME",
   "DF_HERMES_HOME",
   "DF_COPILOT_HOME",
+  "DF_GEMINI_HOME",
+  "DF_ANTIGRAVITY_HOME",
 ] as const;
 type EnvKey = (typeof ENV_KEYS)[number];
 

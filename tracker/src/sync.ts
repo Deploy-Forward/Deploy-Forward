@@ -35,6 +35,7 @@ import { parseCodexRollout } from "./codex.js";
 import { isOfficialGrokCli, grokUnifiedLogPath, scanGrokCorpus } from "./grok.js";
 import { isOfficialPiCli, piSessionFiles, scanPiCorpus } from "./pi.js";
 import { isOfficialGeminiCli, geminiSessionFiles, scanGeminiCorpus } from "./gemini.js";
+import { isOfficialAntigravityCli, antigravitySessionFiles, scanAntigravityCorpus } from "./antigravity.js";
 import { isOfficialOpenClawCli, scanOpenClawCorpus, openclawSessionFiles } from "./openclaw.js";
 import { isOfficialOpencodeHome, scanOpencodeCorpus, opencodeHome, opencodeDbPaths } from "./opencode.js";
 import { isOfficialHermesCli, scanHermesCorpus, hermesHome, hermesDbPath } from "./hermes.js";
@@ -50,7 +51,7 @@ import type { SessionDaySlice, SessionSummary, ToolName, TokenCounts } from "./t
  * 0.12.0 shipped reporting "0.11.8": the update-check nagged every user to upgrade to the
  * build they were already running, and every session it ingested was stamped with the wrong
  * trackerVersion — the one field that exists for schema-drift triage. */
-export const TRACKER_VERSION = "0.26.12";
+export const TRACKER_VERSION = "0.26.14";
 
 /**
  * Every Claude Code "projects" root we've seen across install layouts. An explicit
@@ -936,6 +937,53 @@ export async function syncOnce(opts: {
       const unread = new Set(scan.readFailures);
       for (const f of geminiFiles) {
         const size = geminiSizes.get(f.path);
+        if (size !== undefined && !unread.has(f.path)) state.cursors[f.path] = { byteOffset: size };
+      }
+      skipped += scan.readFailures.length;
+    }
+  }
+
+  // ---- Antigravity CLI: one brain folder per conversation, and exactly ONE transcript
+  // file read per folder (antigravitySessionFiles owns that choice; logs/chunks/ is never
+  // listed). The same idiom as the pi and Gemini CLI blocks above: a byte-size cursor on
+  // the chosen file drives change DETECTION ONLY, and a change re-parses the whole store,
+  // because the adapter's scan is whole-corpus. A conversation that is still running grows
+  // its file, so it re-uploads under the same tool_uuid key with the new totals; the
+  // per-thread digest gate keeps every unchanged conversation quiet. Fingerprint-gated: a
+  // transcript-named file of another shape contributes nothing. A file that failed to read
+  // keeps its OLD cursor so the next pass retries it.
+  if (isOfficialAntigravityCli()) {
+    const agyFiles = antigravitySessionFiles();
+    const agySizes = new Map<string, number>();
+    let agyChanged = orgTransition; // enrollment flip re-folds byte-identical files too
+    for (const f of agyFiles) {
+      try {
+        const size = statSync(f.path).size;
+        agySizes.set(f.path, size);
+        const cursor = state.cursors[f.path];
+        if (!cursor || cursor.byteOffset !== size) agyChanged = true;
+      } catch {
+        skipped++; // a vanished/locked transcript must not abort the pass
+      }
+    }
+
+    if (agyChanged) {
+      const scan = scanAntigravityCorpus(state);
+      scanHealth.antigravity = { unknownLines: scan.unknownLines, totalLines: scan.totalLines, at: scannedAt };
+      for (const s of scan.sessions) {
+        // The transcript carries no working directory, so this attaches nothing today;
+        // it stays in the block so every provider passes through the same privacy gate.
+        applyRepositoryAttribution(s, state, org.ctx);
+        const key = `${s.tool}_${s.toolSessionId}`;
+        const digest = summaryDigest(s);
+        if (state.threadDigests[key] === digest) continue; // this thread's record is already up
+        sessions.push(s);
+        pendingDigests.set(key, digest);
+      }
+      // Advance cursors ONLY for files the scan actually read (the pi read-failure rule).
+      const unread = new Set(scan.readFailures);
+      for (const f of agyFiles) {
+        const size = agySizes.get(f.path);
         if (size !== undefined && !unread.has(f.path)) state.cursors[f.path] = { byteOffset: size };
       }
       skipped += scan.readFailures.length;

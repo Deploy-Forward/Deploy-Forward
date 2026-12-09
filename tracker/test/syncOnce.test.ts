@@ -1065,3 +1065,124 @@ test("syncOnce: account_deleted does not advance the cursor -- refused pass leav
   assert.deepEqual(state.threadDigests, {}, "no digest was recorded for the refused pass");
   assert.equal(state.lastSyncAt, 1, "lastSyncAt was never advanced past the seeded sentinel");
 });
+
+// ---- Antigravity CLI: invented fixture lines in the transcript line shape (no real
+// store is read). One brain folder is one conversation; the folder name is its id.
+function agyUserLine(o: { step: number; ts: string }): string {
+  return JSON.stringify({ step_index: o.step, type: "USER_INPUT", created_at: o.ts, content: "invented prompt" });
+}
+function agyPlannerLine(o: { step: number; ts: string; input: number; cacheRead: number; output: number }): string {
+  return JSON.stringify({
+    step_index: o.step,
+    type: "PLANNER_RESPONSE",
+    created_at: o.ts,
+    model: "agy-model-a",
+    input_tokens: o.input,
+    cache_read_tokens: o.cacheRead,
+    output_tokens: o.output,
+    content: "invented reply",
+  });
+}
+
+test("syncOnce: an Antigravity conversation uploads once, stays quiet when unchanged, and re-uploads under the same key when a line is appended", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "df-home-agy-"));
+  const empty = mkdtempSync(join(tmpdir(), "df-empty-agy-"));
+  const agyHome = mkdtempSync(join(tmpdir(), "df-agy-sync-"));
+  const uuid = "0a1b2c3d-1111-4222-8333-444455556666";
+  const logs = join(agyHome, "brain", uuid, ".system_generated", "logs");
+  mkdirSync(join(logs, "chunks", "transcript_full"), { recursive: true });
+  const fullPath = join(logs, "transcript_full.jsonl");
+  const firstLines =
+    [
+      agyUserLine({ step: 0, ts: "2026-03-10T10:00:00.000Z" }),
+      agyPlannerLine({ step: 1, ts: "2026-03-10T10:00:20.000Z", input: 3419, cacheRead: 9165, output: 412 }),
+    ].join("\n") + "\n";
+  writeFileSync(fullPath, firstLines);
+  // The sibling log and a chunk copy of the same conversation: neither may be counted.
+  writeFileSync(join(logs, "transcript.jsonl"), firstLines);
+  writeFileSync(join(logs, "chunks", "transcript_full", "0.jsonl"), firstLines);
+
+  writeFileSync(
+    join(home, "state.json"),
+    JSON.stringify({
+      apiBase: "http://mock.invalid/api",
+      deviceToken: "test-token",
+      uid: null,
+      handle: null,
+      repoHmacKey: "k".repeat(64),
+      cursors: {},
+      threadDigests: {},
+      parserEpoch: PARSER_EPOCH,
+      gapMs: 5 * 60 * 1000,
+    }),
+  );
+
+  const pins: Record<string, string> = {
+    DF_HOME: home,
+    DF_CLAUDE_PROJECTS: join(empty, "no-claude-here"),
+    DF_CODEX_SESSIONS: join(empty, "no-codex-here"),
+    DF_GROK_HOME: join(empty, "no-grok-here"),
+    DF_PI_HOME: join(empty, "no-pi-here"),
+    DF_OPENCLAW_HOME: join(empty, "no-openclaw-here"),
+    DF_OPENCODE_HOME: join(empty, "no-opencode-here"),
+    DF_HERMES_HOME: join(empty, "no-hermes-here"),
+    DF_COPILOT_HOME: join(empty, "no-copilot-here"),
+    DF_GEMINI_HOME: join(empty, "no-gemini-here"),
+    DF_ANTIGRAVITY_HOME: agyHome,
+  };
+  const prevEnv: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(pins)) {
+    prevEnv[k] = process.env[k];
+    process.env[k] = v;
+  }
+
+  const calls: { sessions: any[] }[] = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: any, init: any) => {
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    return { ok: true, json: async () => ({ accepted: body.sessions.length, flagged: 0 }) };
+  }) as any;
+  t.after(() => {
+    globalThis.fetch = origFetch;
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  // Pass 1: the one conversation uploads, counted once despite three copies on disk.
+  const n1 = await syncOnce();
+  assert.equal(n1, 1, "one brain folder is one session");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].sessions.length, 1);
+  assert.equal(calls[0].sessions[0].tool, "antigravity");
+  assert.equal(calls[0].sessions[0].toolSessionId, uuid);
+  assert.deepEqual(calls[0].sessions[0].tokens, { input: 3419, output: 412, cacheRead: 9165, cacheCreation: 0 });
+
+  const state1 = JSON.parse(readFileSync(join(home, "state.json"), "utf8"));
+  const agyKeys = () => Object.keys(JSON.parse(readFileSync(join(home, "state.json"), "utf8")).threadDigests).filter((k) => k.startsWith("antigravity_"));
+  assert.deepEqual(agyKeys(), [`antigravity_${uuid}`], "the digest key is the tool id plus the folder uuid");
+  const cursorPaths = Object.keys(state1.cursors).map((p) => p.replace(/\\/g, "/"));
+  assert.equal(cursorPaths.length, 1, "one size cursor, on the chosen file only: not the sibling log, not a chunk");
+  assert.ok(cursorPaths[0].endsWith(`/brain/${uuid}/.system_generated/logs/transcript_full.jsonl`), cursorPaths[0]);
+  assert.equal(state1.scanHealth.antigravity.unknownLines, 0);
+  assert.ok(state1.scanHealth.antigravity.totalLines > 0);
+
+  // Pass 2: nothing changed on disk, so nothing uploads.
+  const n2 = await syncOnce();
+  assert.equal(n2, 0);
+  assert.equal(calls.length, 1, "an unchanged file makes no request");
+
+  // Pass 3: the conversation continues. The grown file re-uploads under the SAME key
+  // with the new totals, replacing the earlier record instead of adding a second one.
+  appendFileSync(fullPath, agyPlannerLine({ step: 2, ts: "2026-03-10T10:01:00.000Z", input: 81, cacheRead: 835, output: 88 }) + "\n");
+  const n3 = await syncOnce();
+  assert.equal(n3, 1);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].sessions.length, 1);
+  assert.equal(calls[1].sessions[0].tool, "antigravity");
+  assert.equal(calls[1].sessions[0].toolSessionId, uuid);
+  assert.deepEqual(calls[1].sessions[0].tokens, { input: 3500, output: 500, cacheRead: 10000, cacheCreation: 0 });
+  assert.deepEqual(agyKeys(), [`antigravity_${uuid}`], "still exactly one key for this conversation");
+});

@@ -227,6 +227,8 @@ test("readShowcaseData: a session's context reaches ShowcaseSession (last turn, 
     DF_OPENCODE_HOME: join(projects, "x5"),
     DF_HERMES_HOME: join(projects, "x6"),
     DF_COPILOT_HOME: join(projects, "x7"),
+    DF_GEMINI_HOME: join(projects, "x8"),
+    DF_ANTIGRAVITY_HOME: join(projects, "x9"),
   };
   for (const [k, v] of Object.entries(pins)) {
     prev[k] = process.env[k];

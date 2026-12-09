@@ -28,6 +28,7 @@ code, or file names.
 | opencode | opencode data dir (XDG-resolved) — SQLite session totals | eval committed |
 | Hermes | `%LOCALAPPDATA%\hermes` (Windows) / `~/.hermes` — `state.db` | eval committed |
 | Gemini CLI | `~/.gemini` — JSON session files | eval committed |
+| Antigravity CLI | `~/.gemini/antigravity-cli` — one JSONL transcript per conversation | eval committed |
 
 One command reads every detected source into one report. SQLite stores are opened
 read-only; "corpus-verified" means the committed eval script under `eval/` has been
@@ -83,8 +84,8 @@ npx --yes deploy-forward@latest uninstall    # remove the Claude Code presence h
 
 ## Features
 
-- **Unified nine-source report** — Claude Code, Codex, Grok, pi, OpenClaw, opencode,
-  Hermes, Copilot CLI, and Gemini CLI in one view; per-model, per-day, per-project,
+- **Unified ten-source report** — Claude Code, Codex, Grok, pi, OpenClaw, opencode,
+  Hermes, Copilot CLI, Gemini CLI, and Antigravity CLI in one view; per-model, per-day, per-project,
   and per-session-window breakdowns.
 - **api-equivalent cost** — `usage --cost` prices raw token counts at public list
   rates: what this work would cost if the labs charged per use. Subscription plans

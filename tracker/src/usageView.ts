@@ -19,6 +19,8 @@ import { isOfficialOpenClawCli, scanOpenClawCorpus } from "./openclaw.js";
 import { isOfficialOpencodeHome, scanOpencodeCorpus, opencodeHome } from "./opencode.js";
 import { isOfficialHermesCli, scanHermesCorpus, hermesHome } from "./hermes.js";
 import { isOfficialCopilotCli, scanCopilotCorpus, copilotHome } from "./copilot.js";
+import { isOfficialGeminiCli, scanGeminiCorpus } from "./gemini.js";
+import { isOfficialAntigravityCli, scanAntigravityCorpus } from "./antigravity.js";
 import { composeLimitLanes, limitLaneTextLines, currentClaudeVendorLanes, type ClaudeVendorLanes } from "./limitLanes.js";
 import { loadState, type TrackerState } from "./config.js";
 import { listUserRates } from "./userRates.js";
@@ -83,7 +85,7 @@ export interface HarnessSummaries {
   summaries: SessionSummary[];
 }
 
-/** The six adapter-provider scans, each behind its own official-tool fingerprint — the
+/** The adapter-provider scans, each behind its own official-tool fingerprint — the
  * SAME gates and entry points syncOnce uses, minus every persistence step. Moved here
  * from superStart so `usage` and the localhost dashboard fold the SAME corpus (Marco
  * 2026-08-13: the dashboard showed all eight harnesses while `usage` folded three —
@@ -96,11 +98,13 @@ const ADAPTER_SCANS: { name: string; scan: (state: TrackerState) => SessionSumma
   { name: "opencode", scan: (st) => (isOfficialOpencodeHome() ? scanOpencodeCorpus(st, opencodeHome()).sessions : []) },
   { name: "Hermes", scan: (st) => (isOfficialHermesCli() ? scanHermesCorpus(st, hermesHome()).sessions : []) },
   { name: "Copilot", scan: (st) => (isOfficialCopilotCli() ? scanCopilotCorpus(st, copilotHome()).sessions : []) },
+  { name: "Gemini", scan: (st) => (isOfficialGeminiCli() ? scanGeminiCorpus(st).sessions : []) },
+  { name: "Antigravity", scan: (st) => (isOfficialAntigravityCli() ? scanAntigravityCorpus(st).sessions : []) },
 ];
 
 /**
  * One read-only pass over EVERY harness's local corpus — Claude/Codex through the
- * native summarizers, the other six through their adapters' scan functions behind
+ * native summarizers, the others through their adapters' scan functions behind
  * the same fingerprint gates syncOnce uses. THE single composition seam: `usage`,
  * `--by-project`, and the localhost dashboard (readShowcaseData) all consume this,
  * so no surface can ever fold a different corpus than another. Never advances a

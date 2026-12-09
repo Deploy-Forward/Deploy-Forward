@@ -24,6 +24,8 @@ import { isOfficialOpenClawCli, openclawSessionFiles } from "./openclaw.js";
 import { isOfficialOpencodeHome, opencodeHome, opencodeDbPaths } from "./opencode.js";
 import { isOfficialHermesCli, hermesHome, hermesDbPath } from "./hermes.js";
 import { isOfficialCopilotCli, copilotHome, copilotDbPath } from "./copilot.js";
+import { isOfficialGeminiCli, geminiSessionFiles } from "./gemini.js";
+import { isOfficialAntigravityCli, antigravitySessionFiles } from "./antigravity.js";
 import { loadState, saveState, markOnboarded, APP_BASE, type TrackerState } from "./config.js";
 import type { SessionSummary, SessionContext } from "./types.js";
 import { windowForSession } from "./contextWindows.js";
@@ -351,6 +353,8 @@ export function readShowcaseData(now: number = Date.now()): ShowcaseData {
     ["opencode", "opencode"],
     ["hermes", "Hermes"],
     ["copilot", "Copilot"],
+    ["gemini", "Gemini"],
+    ["antigravity", "Antigravity"],
   ]);
   const sessions: ShowcaseSession[] = allSummaries
     .map((s) => {
@@ -899,6 +903,12 @@ function discoverProbePaths(): { path: string; harness: string }[] {
       add(p, "Copilot");
       add(p + "-wal", "Copilot");
     }
+  });
+  safely(() => {
+    if (isOfficialGeminiCli()) for (const f of geminiSessionFiles()) add(f.path, "Gemini");
+  });
+  safely(() => {
+    if (isOfficialAntigravityCli()) for (const f of antigravitySessionFiles()) add(f.path, "Antigravity");
   });
   return out;
 }
