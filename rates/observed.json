@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-12T06:33:26.698Z",
+  "generatedAt": "2026-12-13T05:14:01.327Z",
   "note": "Automated multi-source observation. The canonical table remains hand-verified against vendor pages; per-row `agreement` states how the sources relate. Never treat an aggregator value as vendor truth.",
   "canonicalTableVersion": 5,
   "sources": {
     "litellm": {
       "url": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
-      "fetchedAt": "2026-12-12T06:33:26.698Z"
+      "fetchedAt": "2026-12-13T05:14:01.327Z"
     },
     "modelsDev": {
       "url": "https://models.dev/api.json",
-      "fetchedAt": "2026-12-12T06:33:26.698Z"
+      "fetchedAt": "2026-12-13T05:14:01.327Z"
     }
   },
   "models": {
@@ -1054,13 +1054,7 @@
         "output": 10,
         "cacheRead": 0.125
       },
-      "modelsDev": {
-        "provider": "openai",
-        "input": 1.25,
-        "output": 10,
-        "cacheRead": 0.125,
-        "cacheCreation": null
-      },
+      "modelsDev": null,
       "agreement": "all-agree"
     },
     "gpt-5-mini": {
@@ -1077,13 +1071,7 @@
         "output": 2,
         "cacheRead": 0.024999999999999998
       },
-      "modelsDev": {
-        "provider": "openai",
-        "input": 0.25,
-        "output": 2,
-        "cacheRead": 0.025,
-        "cacheCreation": null
-      },
+      "modelsDev": null,
       "agreement": "all-agree"
     },
     "gpt-5-nano": {
@@ -1100,13 +1088,7 @@
         "output": 0.39999999999999997,
         "cacheRead": 0.005
       },
-      "modelsDev": {
-        "provider": "openai",
-        "input": 0.05,
-        "output": 0.4,
-        "cacheRead": 0.005,
-        "cacheCreation": null
-      },
+      "modelsDev": null,
       "agreement": "all-agree"
     },
     "gpt-5-pro": {
@@ -1123,13 +1105,7 @@
         "output": 120,
         "cacheRead": null
       },
-      "modelsDev": {
-        "provider": "openai",
-        "input": 15,
-        "output": 120,
-        "cacheRead": null,
-        "cacheCreation": null
-      },
+      "modelsDev": null,
       "agreement": "all-agree"
     },
     "gpt-5.1": {
