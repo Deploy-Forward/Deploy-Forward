@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-21T21:40:34.115Z",
+  "generatedAt": "2026-12-22T19:55:16.039Z",
   "note": "Automated multi-source observation. The canonical table remains hand-verified against vendor pages; per-row `agreement` states how the sources relate. Never treat an aggregator value as vendor truth.",
   "canonicalTableVersion": 5,
   "sources": {
     "litellm": {
       "url": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
-      "fetchedAt": "2026-12-21T21:40:34.115Z"
+      "fetchedAt": "2026-12-22T19:55:16.039Z"
     },
     "modelsDev": {
       "url": "https://models.dev/api.json",
-      "fetchedAt": "2026-12-21T21:40:34.115Z"
+      "fetchedAt": "2026-12-22T19:55:16.039Z"
     }
   },
   "models": {
@@ -582,11 +582,11 @@
       "modelsDev": {
         "provider": "google",
         "input": 1.5,
-        "output": 9,
+        "output": 7.5,
         "cacheRead": 0.15,
         "cacheCreation": null
       },
-      "agreement": "all-agree"
+      "agreement": "sources-disagree"
     },
     "gemini-3.5-flash-lite": {
       "canonical": {
