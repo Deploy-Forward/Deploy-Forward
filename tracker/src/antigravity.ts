@@ -230,6 +230,8 @@ export function parseAntigravityTranscript(content: string): AntigravityFileAtom
   const usageByStep = new Map<number, ResolvedUsage>();
   const humanByStep = new Map<number, number>();
   const plannerSteps = new Set<number>();
+  /** Model of the latest planner response that named one: the model a checkpoint is credited to. */
+  let servingModel = "unknown";
 
   const lines = content.split("\n");
   // An append-only log ends every complete line with a newline, so a last piece with no
@@ -258,12 +260,18 @@ export function parseAntigravityTranscript(content: string): AntigravityFileAtom
       }
       continue;
     }
-    if (line.type !== "PLANNER_RESPONSE") continue; // plumbing: dated above, no counters
-
-    out.totalLines++;
-    if (step !== null) plannerSteps.add(step);
     const input = line.input_tokens;
     const output = line.output_tokens;
+    // A context compaction is a model call too: its CHECKPOINT line carries that call's own
+    // counters. A checkpoint without them (older CLI builds) stays plumbing, not drift.
+    const checkpoint = line.type === "CHECKPOINT" && typeof input === "number" && typeof output === "number";
+    if (line.type !== "PLANNER_RESPONSE" && !checkpoint) continue; // plumbing: dated above, no counters
+
+    out.totalLines++;
+    if (!checkpoint) {
+      if (step !== null) plannerSteps.add(step);
+      if (typeof line.model === "string" && line.model) servingModel = line.model;
+    }
     if (
       step === null ||
       !Number.isFinite(ts) ||
@@ -280,7 +288,8 @@ export function parseAntigravityTranscript(content: string): AntigravityFileAtom
     usageByStep.set(step, {
       ts,
       // The line's own model, verbatim. A model is deliberately NOT derived from the step-0 marker.
-      model: typeof line.model === "string" && line.model ? line.model : "unknown",
+      // A checkpoint names none, so it takes the model of the planner response before it.
+      model: typeof line.model === "string" && line.model ? line.model : checkpoint ? servingModel : "unknown",
       tokens: {
         input: Math.max(0, input), // already exclusive of cache reads: no subtraction
         output: Math.max(0, output),

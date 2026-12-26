@@ -20,7 +20,7 @@ code, or file names.
 | Source | Local store (every root honors a `DF_*` override) | Parser verification |
 | --- | --- | --- |
 | Claude Code | `~/.claude/projects/**/*.jsonl` | corpus-verified |
-| Codex | `~/.codex/sessions/**/rollout-*.jsonl` | corpus-verified |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` and compressed `rollout-*.jsonl.zst` (needs Node 22.15+; skipped and reported by `status` on older Node) | corpus-verified |
 | Grok CLI | `~/.grok` — unified JSONL log + per-session summaries | corpus-verified |
 | OpenClaw | OpenClaw state home — `agents/<agent>/sessions/*.jsonl` | corpus-verified |
 | GitHub Copilot CLI | `~/.copilot` — `session-store.db` usage events | corpus-verified |

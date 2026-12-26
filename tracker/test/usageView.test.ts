@@ -95,7 +95,7 @@ test("foldModelRows keeps Grok model ids verbatim with input/output/cache bucket
 
 // ---- readLocalModelRows folds EVERY harness (the localhost/CLI accuracy parity) --------------
 
-test("readLocalModelRows folds adapter harnesses too — a pi corpus's models appear in the CLI table", () => {
+test("readLocalModelRows folds adapter harnesses too — a pi corpus's models appear in the CLI table", async () => {
   // Marco 2026-08-13: the localhost dashboard (readShowcaseData) folded all eight
   // harnesses while `usage` folded Claude+Codex+Grok only, so the two surfaces
   // disagreed. This pins the fix: one all-harness composition for both.
@@ -137,7 +137,7 @@ test("readLocalModelRows folds adapter harnesses too — a pi corpus's models ap
     process.env[k] = v;
   }
   try {
-    const { rows } = readLocalModelRows();
+    const { rows } = await readLocalModelRows();
     const pi = rows.find((r) => r.model === "model-a");
     assert.ok(pi, "the pi corpus's model must appear in the CLI's own fold");
     assert.equal(pi!.input, 110);
@@ -186,7 +186,7 @@ function pinAllHarnessHomes(empty: string, overrides: Record<string, string>): (
 
 const USAGE_STATE = { repoHmacKey: "test-key", gapMs: 5 * 60_000, cursors: {}, threadDigests: {} } as unknown as TrackerState;
 
-test("readAllHarnessSummaries lists Antigravity: an Antigravity conversation appears under its own harness name", () => {
+test("readAllHarnessSummaries lists Antigravity: an Antigravity conversation appears under its own harness name", async () => {
   // Fixture lines are invented; only the folder layout mirrors the real tool.
   const empty = mkdtempSync(join(tmpdir(), "df-uv-empty-"));
   const agyHome = mkdtempSync(join(tmpdir(), "df-uv-agy-"));
@@ -202,7 +202,7 @@ test("readAllHarnessSummaries lists Antigravity: an Antigravity conversation app
   );
   const restore = pinAllHarnessHomes(empty, { DF_ANTIGRAVITY_HOME: agyHome });
   try {
-    const harnesses = readAllHarnessSummaries(USAGE_STATE);
+    const harnesses = await readAllHarnessSummaries(USAGE_STATE);
     const agy = harnesses.find((h) => h.name === "Antigravity");
     assert.ok(agy, `usage must list Antigravity; got ${harnesses.map((h) => h.name).join(", ")}`);
     assert.equal(agy!.summaries.length, 1);
@@ -222,7 +222,7 @@ test("readAllHarnessSummaries lists Antigravity: an Antigravity conversation app
   }
 });
 
-test("readAllHarnessSummaries lists Gemini CLI: a Gemini session appears under its own harness name", () => {
+test("readAllHarnessSummaries lists Gemini CLI: a Gemini session appears under its own harness name", async () => {
   // The Gemini CLI adapter already syncs; this pins that the local usage view folds it too.
   const empty = mkdtempSync(join(tmpdir(), "df-uv-empty-"));
   const geminiHome = mkdtempSync(join(tmpdir(), "df-uv-gemini-"));
@@ -248,7 +248,7 @@ test("readAllHarnessSummaries lists Gemini CLI: a Gemini session appears under i
   // antigravity-cli subfolder is not what keeps this test hermetic.
   const restore = pinAllHarnessHomes(empty, { DF_GEMINI_HOME: geminiHome });
   try {
-    const harnesses = readAllHarnessSummaries(USAGE_STATE);
+    const harnesses = await readAllHarnessSummaries(USAGE_STATE);
     const gemini = harnesses.find((h) => h.name === "Gemini");
     assert.ok(gemini, `usage must list Gemini; got ${harnesses.map((h) => h.name).join(", ")}`);
     assert.equal(gemini!.summaries.length, 1);

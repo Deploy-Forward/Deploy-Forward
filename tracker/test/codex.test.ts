@@ -1,6 +1,9 @@
 /**
- * Unit tests for the Codex rollout parser. Verifies the cumulative-snapshot semantics and the
- * token mapping (input excludes cache-read; output already includes reasoning). Run: npm test
+ * Unit tests for the Codex rollout parser on older-shape rollouts, whose token_count
+ * snapshots carry only the cumulative total_token_usage (no last_token_usage). Verifies the
+ * snapshot-difference crediting and the token mapping (input excludes cache-read; output
+ * already includes reasoning). Per-call crediting is covered in codexCalls.test.ts.
+ * Run: npm test
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +24,7 @@ const ROLLOUT = [
     payload: { type: "token_count", info: { total_token_usage: { input_tokens: 1000, cached_input_tokens: 400, output_tokens: 200, reasoning_output_tokens: 50, total_tokens: 1200 } } },
   }),
   line({ timestamp: "2026-06-17T11:25:00.000Z", type: "event_msg", payload: { type: "user_message" } }),
-  // second (later) cumulative snapshot — THIS is the session total
+  // second (later) cumulative snapshot
   line({
     timestamp: "2026-06-17T11:25:30.000Z",
     type: "event_msg",
@@ -29,7 +32,7 @@ const ROLLOUT = [
   }),
 ].join("\n");
 
-test("codex: takes the LAST cumulative snapshot, not a sum", () => {
+test("codex: cumulative snapshots are credited by their difference, never summed raw", () => {
   const p = parseCodexRollout(ROLLOUT);
   assert.equal(p.toolSessionId, "sess-xyz");
   assert.equal(p.model, "gpt-5.5");
@@ -86,7 +89,7 @@ test("codex: per-turn deltas split buckets by model; duplicate re-emits never do
   ].join("\n");
 
   const p = parseCodexRollout(content);
-  // Session totals stay the last-cumulative-snapshot math (unchanged).
+  // Session totals are the sum of the per-model buckets.
   assert.deepEqual(p.tokens, { input: 2200, output: 1000, cacheRead: 3800, cacheCreation: 0 });
   const byId = new Map(p.models.map((m) => [m.id, m]));
   assert.equal(p.models.length, 2);

@@ -588,13 +588,13 @@ function seedCorpus(): { home: string; projects: string } {
   return { home, projects };
 }
 
-test("readShowcaseData: real corpus counts + ledger rows, and NEVER mutates state", () => {
+test("readShowcaseData: real corpus counts + ledger rows, and NEVER mutates state", async () => {
   const { home, projects } = seedCorpus();
   const prev = pinnedEnv(home, projects);
   try {
     const before = readFileSync(join(home, "state.json"), "utf8");
     const filesBefore = readdirSync(home).sort();
-    const data = readShowcaseData(Date.parse("2026-06-05T00:00:00.000Z"));
+    const data = await readShowcaseData(Date.parse("2026-06-05T00:00:00.000Z"));
     assert.equal(readFileSync(join(home, "state.json"), "utf8"), before, "state.json byte-identical");
     assert.deepEqual(readdirSync(home).sort(), filesBefore, "no new files in DF_HOME");
 

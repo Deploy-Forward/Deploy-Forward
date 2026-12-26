@@ -3,7 +3,7 @@ import { createInterface } from "node:readline/promises";
 import { loadState, localRepoId, saveState, type AttributionContext, type TrackerState } from "./config.js";
 import { isOfficialGrokCli, summarizeGrokCorpus } from "./grok.js";
 import { repoSlugForCwd } from "./orgContext.js";
-import { findSources, summarizeClaudeCorpus, summarizeFile } from "./sync.js";
+import { findSources, summarizeClaudeCorpus, summarizeCodexCorpus } from "./sync.js";
 import type { SessionSummary } from "./types.js";
 import * as ui from "./ui.js";
 
@@ -33,16 +33,13 @@ export function foldRepoCandidates(summaries: SessionSummary[], state: Pick<Trac
   return [...map.values()].sort((a, b) => b.tokens - a.tokens || a.slug.localeCompare(b.slug));
 }
 
-export function discoverRepoCandidates(state: TrackerState = loadState()): RepoCandidate[] {
+export async function discoverRepoCandidates(state: TrackerState = loadState()): Promise<RepoCandidate[]> {
   const sources = findSources();
   const summaries: SessionSummary[] = [];
   const claude = sources.filter((s) => s.tool === "claude_code").map((s) => ({ path: s.path, subagents: s.subagents }));
   if (claude.length) summaries.push(...summarizeClaudeCorpus(claude, structuredClone(state)));
-  for (const source of sources) {
-    if (source.tool !== "codex") continue;
-    const summary = summarizeFile(source.path, structuredClone(state), "codex", []);
-    if (summary) summaries.push(summary);
-  }
+  const codexPaths = sources.filter((s) => s.tool === "codex").map((s) => s.path);
+  summaries.push(...(await summarizeCodexCorpus(structuredClone(state), codexPaths)));
   if (isOfficialGrokCli()) {
     try {
       summaries.push(...summarizeGrokCorpus(structuredClone(state)));
@@ -166,7 +163,7 @@ export function crossOrgDisclosure(
 export async function linkRepository(opts: LinkOptions): Promise<void> {
   const state = loadState();
   if (!state.deviceToken) throw new Error("Run `npx --yes deploy-forward@latest` first.");
-  const [ctx, candidates] = await Promise.all([context(state), Promise.resolve(discoverRepoCandidates(state))]);
+  const [ctx, candidates] = await Promise.all([context(state), discoverRepoCandidates(state)]);
   const org = await choose("Organization", byIdOrChoose(ctx.organizations, opts.orgId, (o) => o.orgId), (o) => `${o.label} (${o.role})`);
   const project = await choose("Project", byIdOrChoose(org.projects, opts.projectId, (p) => p.projectId), (p) => p.name);
   const requestedSlug = opts.slug?.toLowerCase();

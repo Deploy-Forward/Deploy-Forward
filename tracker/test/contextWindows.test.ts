@@ -125,6 +125,19 @@ test("2026-12-07 rebase: the eight new ids resolve to their own catalog windows"
   assert.equal(contextWindowForModel("glm-5.3-flashx-legal"), 1_000_000);
 });
 
+test("2026-12-22 rebase: the ten new ids carry their own window entries", () => {
+  // Claude: the 200,000 family base (THE [1m] RULE in contextWindows.ts), not the page's 1M.
+  assert.equal(CONTEXT_WINDOWS["claude-opus-5-6"], 200_000);
+  assert.equal(CONTEXT_WINDOWS["claude-sonnet-5-6"], 200_000);
+  // gpt-6.3-astra: vendor model page "1,050,000 context window" (read 2026-12-22). models.dev lists
+  // the same for the three healthcare ids; the law and cyber ids are typed from the family window.
+  for (const id of ["gpt-6.3-astra", "gpt-6.3-astra-healthcare", "gpt-6.3-astra-law", "gpt-6.1-terra-healthcare", "gpt-6-luna-healthcare", "gpt-6.2-cyber", "gpt-6-cyber"]) {
+    assert.equal(CONTEXT_WINDOWS[id], 1_050_000, id);
+  }
+  // models.dev google and LiteLLM gemini/ rows both 1,048,576 (read 2026-12-22).
+  assert.equal(CONTEXT_WINDOWS["gemini-helium"], 1_048_576);
+});
+
 test("every model id the CLI prices (PRICES) also has a resolvable context window", () => {
   // The surface that prices a model must also know its window -- a model that shows up
   // in `usage --cost` but silently has no window would be the context-capacity analog

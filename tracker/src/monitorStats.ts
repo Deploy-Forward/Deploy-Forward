@@ -1,3 +1,4 @@
+import { isCodexRolloutName } from "./codex.js";
 import type { TrackerState } from "./config.js";
 
 export interface ProviderCounts {
@@ -21,7 +22,7 @@ export interface MonitorStats {
 export function isCodexRolloutPath(path: string): boolean {
   const p = path.replace(/\\/g, "/").toLowerCase();
   const name = p.slice(p.lastIndexOf("/") + 1);
-  return p.includes("/.codex/sessions/") && name.startsWith("rollout-") && name.endsWith(".jsonl");
+  return p.includes("/.codex/sessions/") && isCodexRolloutName(name);
 }
 
 /** The Grok CLI writes ONE cumulative log (~/.grok/logs/unified.jsonl, or a DF_GROK_HOME

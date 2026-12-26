@@ -84,13 +84,13 @@ export function findUnpricedIds(catalog, rates = PRICING.models, today = new Dat
 export const ACKNOWLEDGED = [
   {
     id: "gpt-daybreak-blue-latest",
-    recheckBy: "2026-12-31",
-    reason: "developers.openai.com/api/docs/pricing 2026-11-01: Daybreak still absent from the page (was 'Our latest Daybreak models' under Cyber models with no rates on 2026-09-30; public issue #7)",
+    recheckBy: "2027-01-31",
+    reason: "developers.openai.com/api/docs/pricing 2026-12-22: the page links Daybreak as a category but lists neither id and no rates (was 'Our latest Daybreak models' under Cyber models with no rates on 2026-09-30; public issue #7)",
   },
   {
     id: "gpt-daybreak-red-latest",
-    recheckBy: "2026-12-31",
-    reason: "developers.openai.com/api/docs/pricing 2026-11-01: Daybreak still absent from the page (was 'Our latest Daybreak models' under Cyber models with no rates on 2026-09-30; public issue #7)",
+    recheckBy: "2027-01-31",
+    reason: "developers.openai.com/api/docs/pricing 2026-12-22: the page links Daybreak as a category but lists neither id and no rates (was 'Our latest Daybreak models' under Cyber models with no rates on 2026-09-30; public issue #7)",
   },
 ];
 

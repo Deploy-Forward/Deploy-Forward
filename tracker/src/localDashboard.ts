@@ -321,7 +321,7 @@ export interface DashboardServer {
 export function startDashboardServer(
   opts: { port: number },
   readData: () => DashboardPayload | Promise<DashboardPayload> = async () =>
-    dashboardPayload(readShowcaseData(), Date.now(), await currentClaudeVendorLanes()),
+    dashboardPayload(await readShowcaseData(), Date.now(), await currentClaudeVendorLanes()),
 ): Promise<DashboardServer> {
   return new Promise((resolve, reject) => {
     const server = createServer(async (req, res) => {

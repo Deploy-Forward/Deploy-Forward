@@ -74,7 +74,7 @@ const ENV_KEYS = [
 ] as const;
 type EnvKey = (typeof ENV_KEYS)[number];
 
-function withIsolatedEnv<T>(overrides: Partial<Record<EnvKey, string>>, fn: () => T): T {
+async function withIsolatedEnv<T>(overrides: Partial<Record<EnvKey, string>>, fn: () => T | Promise<T>): Promise<T> {
   const noop = mkdtempSync(join(tmpdir(), "df-thread-id-noop-"));
   const prev: Record<string, string | undefined> = {};
   for (const k of ENV_KEYS) {
@@ -82,7 +82,7 @@ function withIsolatedEnv<T>(overrides: Partial<Record<EnvKey, string>>, fn: () =
     process.env[k] = overrides[k] ?? join(noop, `unused-${k}`);
   }
   try {
-    return fn();
+    return await fn();
   } finally {
     for (const [k, v] of Object.entries(prev)) {
       if (v === undefined) delete process.env[k];
@@ -113,7 +113,9 @@ function buildCodexSessions(cwd: string, sessionId: string, ts: string): string 
     JSON.stringify({ timestamp: ts, type: "session_meta", payload: { id: sessionId, cwd } }),
     JSON.stringify({ timestamp: ts, type: "turn_context", payload: { model: "gpt-5.5" } }),
     JSON.stringify({
-      timestamp: ts,
+      // A real first call lands seconds after session_meta; a token event stamped at the
+      // rollout's creation instant is history copied from another rollout, not usage.
+      timestamp: new Date(Date.parse(ts) + 5_000).toISOString(),
       type: "event_msg",
       payload: { type: "token_count", info: { total_token_usage: { input_tokens: 100, cached_input_tokens: 20, output_tokens: 50, reasoning_output_tokens: 0, total_tokens: 150 } } },
     }),
@@ -254,7 +256,7 @@ function buildCopilotHome(cwd: string, sid: string, createdAtIso: string): strin
 //    literals, never re-derived with node:path.basename, which is platform-specific.
 // ---------------------------------------------------------------------------
 
-test("readShowcaseData: repoLabel is cwd's last segment under either separator, uniformly across all 8 harnesses", () => {
+test("readShowcaseData: repoLabel is cwd's last segment under either separator, uniformly across all 8 harnesses", async () => {
   const claudeCwd = "C:\\Users\\m\\repos\\claude-thread-proj";
   const codexCwd = "C:\\Users\\m\\repos\\codex-thread-proj";
   const grokCwd = "C:\\Users\\m\\repos\\grok-thread-proj";
@@ -275,7 +277,7 @@ test("readShowcaseData: repoLabel is cwd's last segment under either separator, 
   const hermesHome = buildHermesHome(hermesCwd, "hmth1", Math.floor(tMs / 1000));
   const copilotHome = buildCopilotHome(copilotCwd, "cpth1", ts);
 
-  const data = withIsolatedEnv(
+  const data = await withIsolatedEnv(
     {
       DF_CLAUDE_PROJECTS: claudeProjects,
       DF_CODEX_SESSIONS: codexRoot,
@@ -318,7 +320,7 @@ test("readShowcaseData: repoLabel is cwd's last segment under either separator, 
   }
 });
 
-test("readShowcaseData: repoLabel is honestly ABSENT when the source carried no cwd at all", () => {
+test("readShowcaseData: repoLabel is honestly ABSENT when the source carried no cwd at all", async () => {
   const ts = "2026-07-10T10:00:00.000Z";
   // Claude: the transcript line never had a top-level "cwd" key at all.
   const claudeProjects = buildClaudeProjects(null, "clnocwd", ts);
@@ -326,7 +328,7 @@ test("readShowcaseData: repoLabel is honestly ABSENT when the source carried no 
   // meta.cwd stays null (grok.test.ts's own documented "sid-bbb" case).
   const grokHome = buildGrokHome(null, "grnocwd", ts);
 
-  const data = withIsolatedEnv(
+  const data = await withIsolatedEnv(
     { DF_CLAUDE_PROJECTS: claudeProjects, DF_GROK_HOME: grokHome },
     () => readShowcaseData(Date.parse("2026-07-11T00:00:00.000Z")),
   );
@@ -368,12 +370,12 @@ test("repoBasename never guesses: absent, blank, or a bare root yields undefined
   assert.equal(repoBasename("C:"), undefined);
 });
 
-test("readShowcaseData: repoLabel is the BASENAME only — a client folder name never survives", () => {
+test("readShowcaseData: repoLabel is the BASENAME only — a client folder name never survives", async () => {
   const ts = "2026-07-10T10:00:00.000Z";
   const cwd = "C:\\Users\\m\\clients\\acme-bank";
   const claudeProjects = buildClaudeProjects(cwd, "clclient1", ts);
 
-  const data = withIsolatedEnv({ DF_CLAUDE_PROJECTS: claudeProjects }, () => readShowcaseData(Date.parse("2026-07-11T00:00:00.000Z")));
+  const data = await withIsolatedEnv({ DF_CLAUDE_PROJECTS: claudeProjects }, () => readShowcaseData(Date.parse("2026-07-11T00:00:00.000Z")));
   const s = data.sessions.find((x) => x.key === "claude_code_clclient1");
   assert.ok(s, "the fixture session appears");
   assert.equal(s!.repoLabel, "acme-bank", "basename only");
@@ -382,10 +384,10 @@ test("readShowcaseData: repoLabel is the BASENAME only — a client folder name 
   assert.ok(!serialized.includes("Users\\\\m\\\\"), "no fragment of the full path either");
 });
 
-test("readShowcaseData: SessionSummary.startedAt passes through to ShowcaseSession verbatim", () => {
+test("readShowcaseData: SessionSummary.startedAt passes through to ShowcaseSession verbatim", async () => {
   const ts = "2026-07-10T14:05:30.000Z";
   const claudeProjects = buildClaudeProjects("C:\\Users\\m\\repos\\started-proj", "clstart1", ts);
-  const data = withIsolatedEnv({ DF_CLAUDE_PROJECTS: claudeProjects }, () => readShowcaseData(Date.parse("2026-07-11T00:00:00.000Z")));
+  const data = await withIsolatedEnv({ DF_CLAUDE_PROJECTS: claudeProjects }, () => readShowcaseData(Date.parse("2026-07-11T00:00:00.000Z")));
   const s = data.sessions.find((x) => x.key === "claude_code_clstart1");
   assert.ok(s, "the fixture session appears");
   assert.equal(s!.startedAt, Date.parse(ts), "startedAt is SessionSummary's own value, verbatim — not re-derived, not Date.now()");

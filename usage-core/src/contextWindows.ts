@@ -83,6 +83,10 @@ export const CONTEXT_WINDOWS: Record<string, number> = {
   // Opus 5.5 / Sonnet 5.5 (platform.claude.com read 2026-09-29; both aggregators list
   // 1,000,000): 200,000 family base per THE [1m] RULE above; explicit rows so the ids
   // never fall through the suffix rule to a sibling.
+  // Opus 5.6 / Sonnet 5.6 (vendor models overview read 2026-12-22: 1M): same 200,000 family base
+  // per THE [1m] RULE above; explicit rows so the ids never fall through to a sibling.
+  "claude-opus-5-6": 200_000,
+  "claude-sonnet-5-6": 200_000,
   "claude-opus-5-5": 200_000,
   "claude-sonnet-5-5": 200_000,
   "claude-opus-5": 200_000,
@@ -217,6 +221,17 @@ export const CONTEXT_WINDOWS: Record<string, number> = {
   // gpt-6.2-astra-law: no models.dev row (2026-12-07); LiteLLM max_input_tokens 922,000 like its
   // siblings -> typed from the gpt-6.2-astra family window, the gpt-6-astra-law precedent.
   "gpt-6.2-astra-law": 1_050_000,
+  // 2026-12-22 rebase. gpt-6.3-astra: vendor model page "1,050,000 context window"; the three
+  // healthcare ids: models.dev limit.context 1,050,000.
+  "gpt-6.3-astra": 1_050_000,
+  "gpt-6.3-astra-healthcare": 1_050_000,
+  "gpt-6.1-terra-healthcare": 1_050_000,
+  "gpt-6-luna-healthcare": 1_050_000,
+  // No models.dev row (2026-12-22); LiteLLM max_input_tokens 922,000 like their siblings ->
+  // typed from the family window, the gpt-6.2-astra-law precedent.
+  "gpt-6.3-astra-law": 1_050_000,
+  "gpt-6.2-cyber": 1_050_000,
+  "gpt-6-cyber": 1_050_000,
   // gpt-6-rosalind: LiteLLM max_input_tokens 922,000 (2026-11-01); absent from models.dev
   // (trusted-access model). The only catalog figure available, used as-is.
   "gpt-6-rosalind": 922_000,
@@ -247,6 +262,7 @@ export const CONTEXT_WINDOWS: Record<string, number> = {
   // The effort-suffixed ids Antigravity CLI records: the base model's window (the suffix is
   // read as an effort level, see their pricing rows). Explicit so a priced id has its own entry.
   "gemini-4-carbon-high": 1_048_576,
+  "gemini-helium": 1_048_576, // models.dev google row + LiteLLM gemini/gemini-helium, read 2026-12-22
   "gemini-4-neon-high": 1_048_576,
   "gemini-3.1-pro-preview": 1_048_576,
   "gemini-3.1-flash-lite": 1_048_576,

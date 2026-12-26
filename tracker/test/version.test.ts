@@ -27,3 +27,24 @@ test("TRACKER_VERSION matches package.json — a release cannot misreport itself
       "about itself in the update-check AND in every session's trackerVersion.",
   );
 });
+
+test("package-lock.json carries the same version as package.json", () => {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { version: string };
+  const lock = JSON.parse(readFileSync(join(dir, "package-lock.json"), "utf8")) as {
+    version: string;
+    packages: Record<string, { version: string }>;
+  };
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
+});
+
+test("the release that re-parses Codex rollouts is 0.26.16 or later", () => {
+  // The parser epoch bump and the corrected Codex counting ship together, so the version a
+  // session is stamped with says which counting produced it.
+  const [major, minor, patch] = TRACKER_VERSION.split(".").map(Number);
+  assert.ok(
+    major > 0 || minor > 26 || (minor === 26 && patch >= 16),
+    `TRACKER_VERSION is ${TRACKER_VERSION}; the corrected Codex counting ships in 0.26.16`,
+  );
+});

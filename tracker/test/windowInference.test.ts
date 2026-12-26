@@ -189,7 +189,7 @@ test("liveSessionChartLines: a column too narrow for the pct drops it, never tru
 
 // ---- readShowcaseData: context threads from the scanners to the session grain -------------------
 
-test("readShowcaseData: a session's context reaches ShowcaseSession (last turn, hand-computed)", () => {
+test("readShowcaseData: a session's context reaches ShowcaseSession (last turn, hand-computed)", async () => {
   const home = mkdtempSync(join(tmpdir(), "df-wininf-home-"));
   const projects = mkdtempSync(join(tmpdir(), "df-wininf-projects-"));
   const proj = join(projects, "proj1");
@@ -235,7 +235,7 @@ test("readShowcaseData: a session's context reaches ShowcaseSession (last turn, 
     process.env[k] = v;
   }
   try {
-    const data = readShowcaseData(Date.parse("2026-06-05T00:00:00.000Z"));
+    const data = await readShowcaseData(Date.parse("2026-06-05T00:00:00.000Z"));
     const s = data.sessions.find((x) => x.key === "claude_code_s-ctx");
     assert.ok(s, "the fixture session appears in the showcase grain");
     assert.ok(s.context, "context threads through from the scanner");

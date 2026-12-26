@@ -19,7 +19,7 @@ import { readShowcaseData } from "./superStart.js";
     if ((workerData as { push?: boolean } | undefined)?.push) {
       await syncOnce({ verbose: false });
     }
-    parentPort?.postMessage({ ok: true, data: readShowcaseData() });
+    parentPort?.postMessage({ ok: true, data: await readShowcaseData() });
   } catch (e) {
     parentPort?.postMessage({ ok: false, error: (e as Error).message });
   }

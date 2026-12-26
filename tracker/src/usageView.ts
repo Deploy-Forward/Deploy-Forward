@@ -10,9 +10,9 @@
  */
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { findSources, findCodexTranscripts, summarizeClaudeCorpus, summarizeFile } from "./sync.js";
+import { findSources, findCodexTranscripts, summarizeClaudeCorpus, summarizeCodexCorpus } from "./sync.js";
 import { extractClaudeAtoms, dedupeClaudeUsageEntries, type ClaudeUsageEntry } from "./jsonl.js";
-import { parseCodexRollout } from "./codex.js";
+import { readCodexCorpus, readRolloutLines } from "./codex.js";
 import { collectGrokUsageEvents, isOfficialGrokCli, summarizeGrokCorpus, readLatestGrokCredits } from "./grok.js";
 import { isOfficialPiCli, scanPiCorpus } from "./pi.js";
 import { isOfficialOpenClawCli, scanOpenClawCorpus } from "./openclaw.js";
@@ -110,7 +110,7 @@ const ADAPTER_SCANS: { name: string; scan: (state: TrackerState) => SessionSumma
  * so no surface can ever fold a different corpus than another. Never advances a
  * cursor or digest: every scan gets a fresh structuredClone throwaway.
  */
-export function readAllHarnessSummaries(state: TrackerState): HarnessSummaries[] {
+export async function readAllHarnessSummaries(state: TrackerState): Promise<HarnessSummaries[]> {
   const sources = findSources();
   const claude = sources.filter((s) => s.tool === "claude_code");
   const claudeSummaries =
@@ -120,10 +120,10 @@ export function readAllHarnessSummaries(state: TrackerState): HarnessSummaries[]
           structuredClone(state),
         )
       : [];
-  const codexSummaries = sources
-    .filter((s) => s.tool === "codex")
-    .map((s) => summarizeFile(s.path, structuredClone(state), "codex", []))
-    .filter((s): s is SessionSummary => s !== null && s !== undefined);
+  const codexSummaries = await summarizeCodexCorpus(
+    structuredClone(state),
+    sources.filter((s) => s.tool === "codex").map((s) => s.path),
+  );
   const adapters = ADAPTER_SCANS.map(({ name, scan }) => {
     try {
       return { name, summaries: scan(structuredClone(state)) };
@@ -138,9 +138,9 @@ export function readAllHarnessSummaries(state: TrackerState): HarnessSummaries[]
   ];
 }
 
-export function readLocalModelRows(): { rows: UsageRow[]; total: UsageRow } {
+export async function readLocalModelRows(): Promise<{ rows: UsageRow[]; total: UsageRow }> {
   const state: TrackerState = loadState();
-  return foldModelRows(readAllHarnessSummaries(state).flatMap((h) => h.summaries));
+  return foldModelRows((await readAllHarnessSummaries(state)).flatMap((h) => h.summaries));
 }
 
 // ---- Per-project fold (usage --by-project) -------------------------------------------------
@@ -205,7 +205,7 @@ export function foldProjectRows(groups: { project: string; summaries: Pick<Sessi
  * Read-only, same discipline as readLocalModelRows(): every summarizer call gets a fresh
  * structuredClone(state) throwaway, so this view can never advance a cursor or thread digest.
  */
-export function readLocalProjectRows(): ProjectRow[] {
+export async function readLocalProjectRows(): Promise<ProjectRow[]> {
   const state: TrackerState = loadState();
   const sources = findSources();
   const byProject = new Map<string, Pick<SessionSummary, "models">[]>();
@@ -231,10 +231,9 @@ export function readLocalProjectRows(): ProjectRow[] {
   }
 
   // Codex: per-file, same as readLocalModelRows.
-  for (const s of sources) {
-    if (s.tool !== "codex") continue;
-    const summary = summarizeFile(s.path, structuredClone(state), "codex", []);
-    if (summary) push(summary.cwd ?? "(unknown)", [summary]);
+  const codexPaths = sources.filter((s) => s.tool === "codex").map((s) => s.path);
+  for (const summary of await summarizeCodexCorpus(structuredClone(state), codexPaths)) {
+    push(summary.cwd ?? "(unknown)", [summary]);
   }
 
   // Adapter harnesses: label = the summary's own recorded cwd (verbatim, same posture
@@ -322,19 +321,20 @@ export function foldUsageDayRows(
   return rows;
 }
 
-/** Every Codex per-turn usage delta across the corpus, with its own event timestamp (see
- * codex.ts's `usageEvents`). Same "cheap, already-computed delta" data the per-model view
- * folds into `models` -- just kept ungrouped here so the day-fold can bucket by date. */
-function collectAllCodexUsageEvents(): { ts: number; model: string; tokens: TokenCounts }[] {
+/** Every credited Codex model call across the corpus, with its own line timestamp (see
+ * codex.ts's `usageEvents`). The same calls the per-model view folds into `models` -- just
+ * kept ungrouped here so the day-fold can bucket by date, and read through the same
+ * readCodexCorpus, so the two folds share one parse of each rollout. A call whose timestamp
+ * did not parse lands on the day of the rollout's last timestamped line, as it does in the
+ * uploaded session; in a rollout with no timestamp at all it has no day and is left out. */
+async function collectAllCodexUsageEvents(): Promise<{ ts: number; model: string; tokens: TokenCounts }[]> {
   const events: { ts: number; model: string; tokens: TokenCounts }[] = [];
-  for (const path of findCodexTranscripts()) {
-    let parsed;
-    try {
-      parsed = parseCodexRollout(readFileSync(path, "utf8"));
-    } catch {
-      continue; // vanished/locked file -- never fatal
+  for (const { parsed } of await readCodexCorpus(findCodexTranscripts())) {
+    const last = parsed.timestamps.at(-1);
+    for (const ev of parsed.usageEvents ?? []) {
+      if (Number.isFinite(ev.ts)) events.push(ev);
+      else if (last !== undefined) events.push({ ...ev, ts: last });
     }
-    if (parsed.usageEvents) events.push(...parsed.usageEvents);
   }
   return events;
 }
@@ -351,12 +351,12 @@ function collectAllGrokUsageEvents(): { ts: number; model: string; tokens: Token
  *  - Claude: every deduped usage entry (extractClaudeAtoms + dedupeClaudeUsageEntries, the
  *    SAME flat corpus-wide dedup collectRecentClaudeEntries runs) -- just with no mtime
  *    lookback filter, since --by-day wants the whole trailing window, not "recent activity".
- *  - Codex: per-turn token deltas with their own line timestamp (see collectAllCodexUsageEvents
- *    above) -- a real reconstruction already used for per-model attribution, not a guess.
+ *  - Codex: each credited model call with its own line timestamp (see
+ *    collectAllCodexUsageEvents above) -- the same calls the per-model attribution counts.
  *  - Grok: per-inference deltas from unified.jsonl (see collectGrokUsageEvents) — same
  *    token mapping and model windows as the session fold, timestamped at inference time.
  */
-export function readLocalDayRows(now: number = Date.now()): DayRow[] {
+export async function readLocalDayRows(now: number = Date.now()): Promise<DayRow[]> {
   const claudeEntries = collectAllClaudeUsageEntries(now)
     .map((e) => {
       const ts = e.timestamp ? Date.parse(e.timestamp) : NaN;
@@ -364,7 +364,7 @@ export function readLocalDayRows(now: number = Date.now()): DayRow[] {
     })
     .filter((x): x is { ts: number; model: string; tokens: TokenCounts } => x !== null);
   return foldUsageDayRows(
-    [...claudeEntries, ...collectAllCodexUsageEvents(), ...collectAllGrokUsageEvents()],
+    [...claudeEntries, ...(await collectAllCodexUsageEvents()), ...collectAllGrokUsageEvents()],
     now,
   );
 }
@@ -593,20 +593,28 @@ function parseRateLimitWindow(raw: unknown, now: number): CodexRateLimitWindow |
  */
 export function parseLatestCodexRateLimits(content: string, now: number = Date.now()): CodexRateLimits | null {
   let latest: Record<string, unknown> | null = null;
-  for (const line of content.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    let entry: any;
-    try {
-      entry = JSON.parse(trimmed);
-    } catch {
-      continue; // one bad line must never abort the scan
-    }
-    const payload = entry?.payload;
-    if (payload?.type === "token_count" && payload?.rate_limits && typeof payload.rate_limits === "object") {
-      latest = payload.rate_limits;
-    }
+  for (const line of content.split("\n")) latest = rateLimitsOnLine(line) ?? latest;
+  return rateLimitsFrom(latest, now);
+}
+
+/** The rate_limits object one rollout line carries, or null. */
+function rateLimitsOnLine(line: string): Record<string, unknown> | null {
+  const trimmed = line.trim();
+  if (!trimmed) return null;
+  let entry: any;
+  try {
+    entry = JSON.parse(trimmed);
+  } catch {
+    return null; // one bad line must never abort the scan
   }
+  const payload = entry?.payload;
+  if (payload?.type === "token_count" && payload?.rate_limits && typeof payload.rate_limits === "object") {
+    return payload.rate_limits;
+  }
+  return null;
+}
+
+function rateLimitsFrom(latest: Record<string, unknown> | null, now: number): CodexRateLimits | null {
   if (!latest) return null;
   const primary = parseRateLimitWindow(latest.primary, now) ?? undefined;
   const secondary = parseRateLimitWindow(latest.secondary, now) ?? undefined;
@@ -635,14 +643,19 @@ function newestCodexRollout(paths: string[]): string | null {
   return best ?? [...paths].sort().at(-1) ?? null;
 }
 
-/** Read + parse the latest rate_limits snapshot from the newest Codex rollout on disk. */
-export function readLatestCodexRateLimits(): CodexRateLimits | null {
+/** Read + parse the latest rate_limits snapshot from the newest Codex rollout on disk,
+ * through the same line reader the summarizers use (plain or compressed). */
+export async function readLatestCodexRateLimits(): Promise<CodexRateLimits | null> {
   const path = newestCodexRollout(findCodexTranscripts());
   if (!path) return null;
   try {
-    return parseLatestCodexRateLimits(readFileSync(path, "utf8"));
+    let latest: Record<string, unknown> | null = null;
+    await readRolloutLines(path, (line) => {
+      if (line.includes('"rate_limits"')) latest = rateLimitsOnLine(line) ?? latest;
+    });
+    return rateLimitsFrom(latest, Date.now());
   } catch {
-    return null; // vanished/locked file — never fatal
+    return null; // vanished/locked/unreadable file — never fatal
   }
 }
 
@@ -840,11 +853,11 @@ export interface UsageOptions {
   cost?: boolean;
 }
 
-function printModelTable(opts: UsageOptions, vendor: ClaudeVendorLanes): void {
+async function printModelTable(opts: UsageOptions, vendor: ClaudeVendorLanes): Promise<void> {
   console.log(`  ${ui.c.bold("Local usage")} ${ui.c.dim("- per-model totals from this machine's transcripts (metadata only)")}`);
   console.log("");
 
-  const { rows, total } = readLocalModelRows();
+  const { rows, total } = await readLocalModelRows();
   // L17: user-typed rates price models the bundled table doesn't know (LOCAL display only —
   // this map never leaves the machine). Loaded once so every EST COST cell resolves the same.
   const userRates = listUserRates();
@@ -905,7 +918,7 @@ function printModelTable(opts: UsageOptions, vendor: ClaudeVendorLanes): void {
   // one seam, two surfaces, so they can never disagree (Marco 2026-08-13).
   const now = Date.now();
   const lanes = composeLimitLanes({
-    codexLimits: readLatestCodexRateLimits(),
+    codexLimits: await readLatestCodexRateLimits(),
     claudeLanes: vendor.lanes,
     claudeLanesNote: vendor.note,
     claude5h: computeCurrent5hBlock(collectRecentClaudeEntries(now), now),
@@ -915,13 +928,13 @@ function printModelTable(opts: UsageOptions, vendor: ClaudeVendorLanes): void {
   console.log("");
 }
 
-function printProjectTable(opts: UsageOptions): void {
+async function printProjectTable(opts: UsageOptions): Promise<void> {
   console.log(`  ${ui.c.bold("Usage by project")} ${ui.c.dim("- per-project token attribution (metadata only)")}`);
   console.log(`  ${ui.c.dim("Project labels are local directory / working-directory names, verbatim - they can be client names.")}`);
   console.log(`  ${ui.c.dim("Local display only. Nothing here uploads.")}`);
   console.log("");
 
-  const rows = readLocalProjectRows();
+  const rows = await readLocalProjectRows();
   if (rows.length === 0) {
     console.log(`  ${ui.c.dim("No local transcripts found yet.")}`);
   } else {
@@ -939,11 +952,11 @@ function printProjectTable(opts: UsageOptions): void {
   console.log("");
 }
 
-function printDayTable(opts: UsageOptions): void {
+async function printDayTable(opts: UsageOptions): Promise<void> {
   console.log(`  ${ui.c.bold("Usage by day")} ${ui.c.dim(`- per-day totals, last ${USAGE_DAY_WINDOW} days, most recent first (metadata only)`)}`);
   console.log("");
 
-  const rows = readLocalDayRows();
+  const rows = await readLocalDayRows();
   if (rows.length === 0) {
     console.log(`  ${ui.c.dim(`No local usage found in the last ${USAGE_DAY_WINDOW} days.`)}`);
   } else {
@@ -957,7 +970,7 @@ function printDayTable(opts: UsageOptions): void {
     }
   }
   console.log("");
-  console.log(`  ${ui.c.dim("Codex days are reconstructed from per-turn token deltas (same math as its per-model breakdown), not a native per-message log.")}`);
+  console.log(`  ${ui.c.dim("Codex days use each model call's own timestamp in the rollout (the same calls as its per-model breakdown).")}`);
   if (opts.cost) console.log(`  ${ui.c.dim(COST_FOOTER)}`);
   console.log("");
 }
@@ -971,22 +984,22 @@ export async function printUsage(opts: UsageOptions = {}): Promise<void> {
   if (opts.json) {
     const jsonRows =
       opts.by === "project"
-        ? projectRowsToJson(readLocalProjectRows(), opts)
+        ? projectRowsToJson(await readLocalProjectRows(), opts)
         : opts.by === "day"
-          ? dayRowsToJson(readLocalDayRows(), opts)
-          : usageRowsToJson(readLocalModelRows().rows, opts);
+          ? dayRowsToJson(await readLocalDayRows(), opts)
+          : usageRowsToJson((await readLocalModelRows()).rows, opts);
     console.log(JSON.stringify(jsonRows, null, 2));
     return;
   }
 
   ui.banner();
-  if (opts.by === "project") printProjectTable(opts);
-  else if (opts.by === "day") printDayTable(opts);
+  if (opts.by === "project") await printProjectTable(opts);
+  else if (opts.by === "day") await printDayTable(opts);
   else {
     // Vendor lanes for the footer: consent-gated + fail-soft, and time-boxed so a
     // dead network can never hang a local table (abort -> the "network" note).
     const timeboxed: typeof fetch = (input, init) =>
       fetch(input, { ...init, signal: AbortSignal.timeout(3000) });
-    printModelTable(opts, await currentClaudeVendorLanes(timeboxed));
+    await printModelTable(opts, await currentClaudeVendorLanes(timeboxed));
   }
 }

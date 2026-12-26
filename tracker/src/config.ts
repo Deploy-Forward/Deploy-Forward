@@ -99,7 +99,15 @@ export const GITHUB_CLIENT_ID = process.env.DF_GITHUB_CLIENT_ID ?? "Ov23liATbjeG
 //       turn_context were bucketed "unknown" and priced $0; a single-model session now folds
 //       them into its only model (441.6M tokens on one real 2026-07-19 rollout). The bump
 //       forces every device to re-parse and re-sync, so the Board's copy repairs itself.
-export const PARSER_EPOCH = 17;
+//  18 = codex per-call counting (0.26.16): every model call is credited once, to the model
+//       that served it, on the UTC day of its own line. A fork no longer re-credits the
+//       total it inherited or the history it copied from its parent, a counter reset no
+//       longer drops a call, session tokens equal the sum of the model buckets, and
+//       multi-day threads carry real per-day slices instead of landing on their last
+//       touched day. Compressed rollouts (rollout-*.jsonl.zst) are read for the first
+//       time. Every cursor and digest must go so corrected sessions replace the earlier
+//       uploads, including downward revisions.
+export const PARSER_EPOCH = 18;
 
 /**
  * Cached GET /api/device/context answer (the P1.1 enrollment bridge). The server owns
@@ -265,8 +273,11 @@ export interface TrackerState {
    * read by `status` and the monitor through providers.ts's isDriftSuspected().
    * LOCAL-ONLY — never part of any ingest payload. Dropped with cursors on a
    * PARSER_EPOCH bump: a new parser must re-measure drift, not inherit a stale alarm.
+   *
+   * `compressedSkipped` (Codex only): how many discovered compressed rollouts the last
+   * pass could not read because the running Node has no built-in zstd. Absent when none.
    */
-  scanHealth?: Record<string, { unknownLines: number; totalLines: number; at: number }>;
+  scanHealth?: Record<string, { unknownLines: number; totalLines: number; at: number; compressedSkipped?: number }>;
   /**
    * W3 SQLite-adapter change-detection watermark (opencode, Hermes, Copilot): a
    * monotonic recency marker returned by each adapter's own scan (opencode: max
@@ -483,9 +494,11 @@ function sanitizeSoftSkip(v: unknown): TrackerState["softSkip"] {
 function sanitizeScanHealth(v: unknown): TrackerState["scanHealth"] {
   if (!v || typeof v !== "object") return undefined;
   const out: NonNullable<TrackerState["scanHealth"]> = {};
-  for (const [k, e] of Object.entries(v as Record<string, Partial<{ unknownLines: number; totalLines: number; at: number }>>)) {
+  for (const [k, e] of Object.entries(v as Record<string, Partial<{ unknownLines: number; totalLines: number; at: number; compressedSkipped: unknown }>>)) {
     if (e && typeof e.unknownLines === "number" && typeof e.totalLines === "number" && typeof e.at === "number") {
       out[k] = { unknownLines: e.unknownLines, totalLines: e.totalLines, at: e.at };
+      const skipped = e.compressedSkipped;
+      if (typeof skipped === "number" && Number.isFinite(skipped) && skipped >= 0) out[k].compressedSkipped = skipped;
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;

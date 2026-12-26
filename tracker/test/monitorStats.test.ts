@@ -20,6 +20,14 @@ test("monitorStats classifies Codex rollout paths on Windows and POSIX", () => {
   assert.equal(isCodexRolloutPath("C:\\Users\\m\\.codex\\sessions\\2026\\07\\05\\notes.jsonl"), false);
 });
 
+test("monitorStats classifies compressed Codex rollout paths on Windows and POSIX", () => {
+  assert.equal(isCodexRolloutPath("C:\\Users\\m\\.codex\\sessions\\2026\\07\\05\\rollout-2026-07-05T10-00-00.jsonl.zst"), true);
+  assert.equal(isCodexRolloutPath("/home/m/.codex/sessions/2026/07/05/rollout-2026-07-05T10-00-00.jsonl.zst"), true);
+  assert.equal(isCodexRolloutPath("/home/m/.codex/sessions/2026/07/05/notes.jsonl.zst"), false);
+  assert.equal(isCodexRolloutPath("/home/m/.codex/sessions/2026/07/05/rollout-2026-07-05T10-00-00.json.zst"), false);
+  assert.equal(isCodexRolloutPath("/home/m/.claude/projects/repo/rollout-looks-like-codex.jsonl.zst"), false);
+});
+
 test("monitorStats classifies pi session paths on Windows and POSIX", () => {
   assert.equal(isPiSessionPath("C:\\Users\\m\\.pi\\agent\\sessions\\--home-m-proj--\\20260701_abc.jsonl"), true);
   assert.equal(isPiSessionPath("/home/m/.pi/agent/sessions/--home-m-proj--/20260701_abc.jsonl"), true);

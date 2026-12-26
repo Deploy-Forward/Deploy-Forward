@@ -508,12 +508,13 @@ export interface CodexFixture {
 }
 
 export const CODEX_FIXTURE: CodexFixture = {
-  // Cumulative snapshots: the session total is the LAST snapshot (input_tokens INCLUSIVE of
+  // Cumulative snapshots with no last_token_usage (input_tokens INCLUSIVE of
   // cached_input_tokens -> fresh input = input - cached, cached -> cacheRead). Per-model
-  // attribution accumulates consecutive snapshot DELTAS. Hand-computed:
+  // attribution accumulates consecutive snapshot DELTAS, and the session total is the sum
+  // of the model buckets. Hand-computed:
   //   snapshot1 {in:100, cached:40, out:20, reasoning:5}  -> delta {fresh:60, cacheRead:40, out:20}
   //   snapshot2 {in:300, cached:100, out:80, reasoning:20} -> delta {fresh:140, cacheRead:60, out:60}
-  //   session total = last snapshot = {fresh:200, out:80, cacheRead:100}; thinking = 20.
+  //   session total = both deltas = {fresh:200, out:80, cacheRead:100}; thinking = 5 + 15 = 20.
   name: "codex-cumulative",
   lines: [
     JSON.stringify({ timestamp: "2026-06-01T12:00:00.000Z", type: "session_meta", payload: { id: "c-1" } }),

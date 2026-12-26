@@ -10,8 +10,9 @@
  * assignment can never change a total). Because one file's change can move another
  * thread's totals (a fork's complete replay upgrades a record the original owns),
  * uploads are gated per-thread by summary DIGEST; the per-file byte cursor only answers
- * "did anything change since the last pass". Codex rollouts never replay across files,
- * so they keep the cheap per-file path.
+ * "did anything change since the last pass". Codex rollouts are summarized one file at a
+ * time; the only cross-file question is whether a fork's opening lines were copied from its
+ * parent rollout, which the Codex parser answers by consulting the parent's token events.
  */
 import { homedir } from "node:os";
 import { join, basename } from "node:path";
@@ -31,7 +32,18 @@ import {
 } from "./jsonl.js";
 import { sessionMue, lastNonzeroOccupancy, type OccupancySeriesEntry } from "./contextEfficiency.js";
 import { candidateOutcomes } from "./sessionOutcomes.js";
-import { parseCodexRollout } from "./codex.js";
+import {
+  codexParentFinder,
+  codexZstdAvailable,
+  isCodexRolloutName,
+  isCompressedRollout,
+  readCodexCorpus,
+  readCodexRollout,
+  rolloutStem,
+  rolloutThreadId,
+  type CodexParentFinder,
+  type CodexParsed,
+} from "./codex.js";
 import { isOfficialGrokCli, grokUnifiedLogPath, scanGrokCorpus } from "./grok.js";
 import { isOfficialPiCli, piSessionFiles, scanPiCorpus } from "./pi.js";
 import { isOfficialGeminiCli, geminiSessionFiles, scanGeminiCorpus } from "./gemini.js";
@@ -51,7 +63,7 @@ import type { SessionDaySlice, SessionSummary, ToolName, TokenCounts } from "./t
  * 0.12.0 shipped reporting "0.11.8": the update-check nagged every user to upgrade to the
  * build they were already running, and every session it ingested was stamped with the wrong
  * trackerVersion — the one field that exists for schema-drift triage. */
-export const TRACKER_VERSION = "0.26.14";
+export const TRACKER_VERSION = "0.26.16";
 
 /**
  * Every Claude Code "projects" root we've seen across install layouts. An explicit
@@ -112,10 +124,39 @@ function walkFiles(dir: string, match: (name: string) => boolean): string[] {
   return out;
 }
 
-/** All Codex rollout files under ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl (recursive). */
+/** Of a plain and a compressed copy of one rollout, the one to count: the newer by mtime,
+ * the plain file on a tie. A copy that cannot be stat'ed loses. On a Node that cannot read
+ * compressed rollouts the plain copy is the only readable one, so it is taken whatever
+ * its age. */
+function newerRolloutCopy(a: string, b: string): string {
+  if (!codexZstdAvailable()) return isCompressedRollout(a) ? b : a;
+  const mtime = (path: string): number => {
+    try {
+      return statSync(path).mtimeMs;
+    } catch {
+      return -1;
+    }
+  };
+  const ma = mtime(a);
+  const mb = mtime(b);
+  if (ma !== mb) return ma > mb ? a : b;
+  return isCompressedRollout(a) ? b : a;
+}
+
+/**
+ * All Codex rollout files under ~/.codex/sessions/YYYY/MM/DD (recursive): rollout-*.jsonl
+ * and the rollout-*.jsonl.zst Codex compresses cold threads to. Two paths that differ only
+ * by the .zst suffix are one rollout, and one of them is returned.
+ */
 export function findCodexTranscripts(root = codexSessionsDir()): string[] {
   if (!existsSync(root)) return [];
-  return walkFiles(root, (name) => name.startsWith("rollout-") && name.endsWith(".jsonl"));
+  const byStem = new Map<string, string>();
+  for (const path of walkFiles(root, isCodexRolloutName)) {
+    const stem = rolloutStem(path);
+    const other = byStem.get(stem);
+    byStem.set(stem, other === undefined ? path : newerRolloutCopy(other, path));
+  }
+  return [...byStem.values()];
 }
 
 /** Recursively collect every *.jsonl under a directory. */
@@ -517,83 +558,138 @@ export function buildDaySlices(
 }
 
 /**
+ * Summarize ONE Codex rollout file. Asynchronous because rollouts are read as a line stream
+ * (see readRolloutLines). Resolves null for a rollout that holds no token event; a rollout
+ * that holds token events but no creditable call (a fork that is only copied history)
+ * resolves a zeroed summary, so its upload replaces whatever was sent for it before.
+ *
+ * `health` counters ACCUMULATE into the caller's object across calls. `findParent` lets a
+ * fork tell copied history from its own calls; without it, everything stamped at the
+ * fork's creation instant is treated as copied.
+ */
+export async function summarizeCodexRollout(
+  path: string,
+  state: TrackerState,
+  opts: { health?: { unknownLines: number; totalLines: number }; findParent?: CodexParentFinder } = {},
+): Promise<SessionSummary | null> {
+  const parsed = await readCodexRollout(path, opts.findParent);
+  // Counters accumulate even for a summary-less file — a rollout whose every line
+  // stopped parsing is EXACTLY the drift signal, not a file to ignore.
+  if (opts.health) {
+    opts.health.unknownLines += parsed.skipped;
+    opts.health.totalLines += parsed.totalLines;
+  }
+  return summarizeCodexParsed(path, parsed, state);
+}
+
+/** The summary of one parsed rollout (see summarizeCodexRollout). Leaves `parsed` untouched. */
+function summarizeCodexParsed(path: string, parsed: CodexParsed, state: TrackerState): SessionSummary | null {
+  if (parsed.tokenEvents === 0) return null;
+  // A rollout with token events but no creditable call owns no work: like a Claude
+  // replay-only thread it uploads with every activity atom zeroed, not only its tokens.
+  // Its lines are copies of another thread's, so their timestamps are not its activity.
+  const tombstone = parsed.messageCount === 0;
+  const activity = computeActivity(parsed.timestamps, state.gapMs);
+  const loops = computeLoops(parsed.timestamps, parsed.humanPromptTimestamps, state.gapMs);
+  // Deterministic no-timestamp fallback (never Date.now()) — capture is a pure
+  // function of the transcript, and re-syncs of an unchanged file must be idempotent.
+  const startedAt = parsed.timestamps[0] ?? 0;
+  // Day slices: each credited call lands on the UTC day of its own line. A call whose
+  // timestamp did not parse goes to the "" bucket, which buildDaySlices anchors to the
+  // session's last day.
+  const tokensByDay = new Map<string, Map<string, TokenCounts>>();
+  for (const ev of parsed.usageEvents ?? []) {
+    const day = Number.isFinite(ev.ts) ? utcDayKey(ev.ts) : "";
+    let dayMap = tokensByDay.get(day);
+    if (!dayMap) tokensByDay.set(day, (dayMap = new Map()));
+    creditModel(dayMap, ev.model, ev.tokens);
+  }
+  const days = tombstone ? undefined : buildDaySlices(sliceActivityByDay(parsed.timestamps, state.gapMs), tokensByDay);
+  // A second rollout can continue a thread under the same session_meta id; its file name
+  // carries its own id. Keying it by the file name keeps the two rollouts from overwriting
+  // each other on upload.
+  const fileThreadId = rolloutThreadId(path);
+  const summary: SessionSummary = {
+    tool: "codex",
+    toolSessionId:
+      fileThreadId && parsed.toolSessionId && fileThreadId !== parsed.toolSessionId
+        ? fileThreadId
+        : (parsed.toolSessionId ?? basename(rolloutStem(path))),
+    model: parsed.model,
+    tokens: { ...parsed.tokens },
+    models: parsed.models.map((m) => ({ ...m })),
+    entryPoint: parsed.entryPoint,
+    thinkingTokens: parsed.thinkingTokens,
+    // Context occupancy: parsed straight off info.last_token_usage / model_context_window;
+    // LOCAL-ONLY, absent (never guessed) when the rollout never carried those fields.
+    context: parsed.context,
+    days,
+    skills: undefined, // Codex has no skills concept (v1)
+    agents: undefined, // ...and no Task/subagent concept either
+    wallMs: tombstone ? 0 : activity.wallMs,
+    activeMs: tombstone ? 0 : activity.activeMs,
+    idleMs: tombstone ? 0 : activity.idleMs,
+    startedAt,
+    endedAt: tombstone ? startedAt : startedAt + activity.wallMs,
+    repoHash: null, // Codex rollouts live under date dirs (not a repo)
+    messageCount: parsed.messageCount,
+    turns: tombstone ? 0 : loops.turns,
+    longestLoopMs: tombstone ? 0 : loops.longestLoopMs,
+    cwd: parsed.cwd, // local-only project attribution label (usage --by-project); never uploaded
+  };
+  // Hand out a copy. On Node 24.11.1 a summary built here and kept while later rollouts were
+  // summarized sometimes took on a later session's startedAt, endedAt and durations (never
+  // with --no-maglev). In 48 runs, 7 changed originals and none changed copies. An
+  // unsliced session is dated by endedAt, so a changed one would upload to the wrong day.
+  return structuredClone(summary);
+}
+
+/**
+ * Summarize every discovered Codex rollout, read-only: the views' counterpart of the Codex
+ * block in syncOnce, with the same parent lookup, so a view and an upload can never count
+ * a fork differently. A rollout that cannot be read (locked, vanished, compressed on a Node
+ * without zstd) is left out, never fatal. Rollouts come through readCodexCorpus, so the
+ * folds of one view parse the store once between them.
+ */
+export async function summarizeCodexCorpus(state: TrackerState, paths = findCodexTranscripts()): Promise<SessionSummary[]> {
+  const out: SessionSummary[] = [];
+  for (const { path, parsed } of await readCodexCorpus(paths)) {
+    const summary = summarizeCodexParsed(path, parsed, state);
+    if (summary) out.push(summary);
+  }
+  return out;
+}
+
+/**
  * Summarize ONE source. Claude delegates to the corpus summarizer with a corpus of one —
  * same code path as sync, minus cross-file competition (identical to the old per-file
- * behavior for a standalone file). Codex keeps its own cumulative-snapshot path; rollouts
- * never replay across files. subagentPaths default to [] so Codex callers are unchanged.
+ * behavior for a standalone file). Codex resolves through summarizeCodexRollout, with no
+ * parent rollout to consult.
  */
+export function summarizeFile(
+  path: string,
+  state: TrackerState,
+  tool: "codex",
+  subagentPaths?: string[],
+  health?: { unknownLines: number; totalLines: number },
+): Promise<SessionSummary | null>;
+export function summarizeFile(
+  path: string,
+  state: TrackerState,
+  tool?: Exclude<ToolName, "codex">,
+  subagentPaths?: string[],
+  health?: { unknownLines: number; totalLines: number },
+): SessionSummary | null;
 export function summarizeFile(
   path: string,
   state: TrackerState,
   tool: ToolName = "claude_code",
   subagentPaths: string[] = [],
-  // W1.5 drift counters, ACCUMULATED into the caller's object across calls (the codex
-  // sync block calls this once per changed rollout). Optional so existing callers
-  // (repoAttribution, tests) stay untouched.
+  // W1.5 drift counters, ACCUMULATED into the caller's object across calls. Optional so
+  // existing callers stay untouched.
   health?: { unknownLines: number; totalLines: number },
-): SessionSummary | null {
-  if (tool === "codex") {
-    const parsed = parseCodexRollout(readFileSync(path, "utf8"));
-    // Counters accumulate even for a summary-less file — a rollout whose every line
-    // stopped parsing is EXACTLY the drift signal, not a file to ignore.
-    if (health) {
-      health.unknownLines += parsed.skipped;
-      health.totalLines += parsed.totalLines;
-    }
-    if (parsed.messageCount === 0) return null;
-    const activity = computeActivity(parsed.timestamps, state.gapMs);
-    const loops = computeLoops(parsed.timestamps, parsed.humanPromptTimestamps, state.gapMs);
-    // Deterministic no-timestamp fallback (never Date.now()) — capture is a pure
-    // function of the transcript, and re-syncs of an unchanged file must be idempotent.
-    const startedAt = parsed.timestamps[0] ?? 0;
-    // Codex day-slices: activity clips by day like Claude, but the rollout parser does
-    // not expose per-entry usage timestamps, so ALL tokens/models anchor to the last
-    // touched day rather than pretending we know their distribution. Honest partial:
-    // hours land on their true days; token mass stays end-anchored until the parser
-    // grows per-entry timestamps. Mostly moot — rollouts flush in one burst.
-    const activityDays = sliceActivityByDay(parsed.timestamps, state.gapMs);
-    let days: SessionDaySlice[] | undefined;
-    if (activityDays.size >= 2) {
-      const sortedDays = [...activityDays.keys()].sort();
-      const anchor = sortedDays[sortedDays.length - 1];
-      days = sortedDays.map((day) => {
-        const a = activityDays.get(day)!;
-        return {
-          day,
-          activeMs: a.activeMs,
-          idleMs: a.idleMs,
-          tokens: day === anchor ? parsed.tokens : { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 },
-          ...(day === anchor && parsed.models.length ? { models: parsed.models } : {}),
-        };
-      });
-    }
-    return {
-      tool,
-      toolSessionId: parsed.toolSessionId ?? basename(path).replace(/\.jsonl$/, ""),
-      model: parsed.model,
-      tokens: parsed.tokens,
-      models: parsed.models,
-      entryPoint: parsed.entryPoint,
-      thinkingTokens: parsed.thinkingTokens,
-      // Context occupancy (lane T3): parsed straight off info.last_token_usage /
-      // model_context_window; LOCAL-ONLY, absent (never guessed) when the rollout never
-      // carried those fields.
-      context: parsed.context,
-      days,
-      skills: undefined, // Codex has no skills concept (v1)
-      agents: undefined, // ...and no Task/subagent concept either
-      wallMs: activity.wallMs,
-      activeMs: activity.activeMs,
-      idleMs: activity.idleMs,
-      startedAt,
-      endedAt: startedAt + activity.wallMs,
-      repoHash: null, // Codex rollouts live under date dirs (not a repo)
-      messageCount: parsed.messageCount,
-      turns: loops.turns,
-      longestLoopMs: loops.longestLoopMs,
-      cwd: parsed.cwd, // local-only project attribution label (usage --by-project); never uploaded
-    };
-  }
+): SessionSummary | null | Promise<SessionSummary | null> {
+  if (tool === "codex") return summarizeCodexRollout(path, state, { health });
   const [summary] = summarizeClaudeCorpus([{ path, subagents: subagentPaths }], state, health);
   return summary ?? null;
 }
@@ -717,21 +813,42 @@ export async function syncOnce(opts: {
   const scanHealth: NonNullable<TrackerState["scanHealth"]> = {};
   const scannedAt = Date.now();
 
-  // ---- Codex: per-file (rollouts never replay across files) --------------------------------
+  // ---- Codex: per-file -------------------------------------------------------------------
+  const codexPaths = sources.filter((s) => s.tool === "codex").map((s) => s.path);
+  const findParent = codexParentFinder(codexPaths);
   const codexHealth = { unknownLines: 0, totalLines: 0 };
   let codexScanned = false;
-  for (const { path, tool } of sources) {
-    if (tool !== "codex") continue;
-    // One bad file (delete race -> ENOENT, Windows lock -> EBUSY/EACCES, or a
-    // >~512MB transcript -> ERR_STRING_TOO_LONG) must never abort the whole pass and
-    // wedge the 60s retry loop. Isolate each file; skip failures, keep the rest.
+  // Compressed rollouts this Node cannot read (no built-in zstd). They keep no cursor, so
+  // the first pass under a Node that can read them picks them up.
+  let compressedSkipped = 0;
+  for (const path of codexPaths) {
+    // Only one copy of a rollout is counted; the other copy's cursor must not linger.
+    delete state.cursors[isCompressedRollout(path) ? path.slice(0, -".zst".length) : `${path}.zst`];
+    if (isCompressedRollout(path) && !codexZstdAvailable()) {
+      compressedSkipped++;
+      continue;
+    }
+    // One bad file (delete race -> ENOENT, Windows lock -> EBUSY/EACCES, a compressed
+    // rollout still being written) must never abort the whole pass and wedge the 60s
+    // retry loop. Isolate each file; skip failures, keep the rest.
     try {
       const size = statSync(path).size;
       const cursor = state.cursors[path];
       // An enrollment flip re-folds byte-identical rollouts too (orgTransition) — dead
       // rollout files never change, so without this Codex could never gain/lose orgRepo.
       if (cursor && cursor.byteOffset === size && !orgTransition) continue;
-      const summary = summarizeFile(path, state, tool, [], codexHealth);
+      // A fork judged without its parent, while the parent's file is on disk but could
+      // not be read, is counted low. It keeps no cursor, so it is judged again once the
+      // parent reads.
+      let parentUnread = false;
+      const summary = await summarizeCodexRollout(path, state, {
+        health: codexHealth,
+        findParent: async (threadId) => {
+          const keys = await findParent(threadId);
+          if (!keys && findParent.pathOf(threadId)) parentUnread = true;
+          return keys;
+        },
+      });
       codexScanned = true; // counters cover exactly the files re-parsed this pass
       if (summary) {
         // Repo attribution for Codex (0.11.5 — closes the permanent-unattributed gap):
@@ -744,13 +861,25 @@ export async function syncOnce(opts: {
           sessions.push(summary);
           pendingDigests.set(key, digest);
         }
-        state.cursors[path] = { byteOffset: size };
       }
+      // Every rollout read to the end keeps a cursor, session or not: most rollouts hold
+      // no token event, and without one each would be re-read on every pass.
+      if (!parentUnread) state.cursors[path] = { byteOffset: size };
     } catch {
       skipped++;
     }
   }
-  if (codexScanned) scanHealth.codex = { ...codexHealth, at: scannedAt };
+  if (codexPaths.length > 0) {
+    // Written on every pass that finds rollouts, so the skipped count tracks the Node this
+    // pass ran under. A pass that re-parsed nothing carries the last real line counters.
+    const prior = state.scanHealth?.codex;
+    scanHealth.codex = {
+      ...(codexScanned
+        ? { ...codexHealth, at: scannedAt }
+        : { unknownLines: prior?.unknownLines ?? 0, totalLines: prior?.totalLines ?? 0, at: prior?.at ?? scannedAt }),
+      ...(compressedSkipped > 0 ? { compressedSkipped } : {}),
+    };
+  }
 
   // ---- Claude: global corpus (cross-file dedup) ---------------------------------------------
   // Cheap change detection first: per-file byte cursor (root + every nested subagent, so a

@@ -161,7 +161,7 @@ test("capture standard: three consecutive corpus summarizations are identical (i
 
 test(`capture standard: ${CODEX_FIXTURE.name} — pipeline matches generator truth`, () => {
   const p = parseCodexRollout(CODEX_FIXTURE.lines.join("\n"));
-  assert.deepEqual(p.tokens, CODEX_FIXTURE.expected.tokens, "session total = last cumulative snapshot");
+  assert.deepEqual(p.tokens, CODEX_FIXTURE.expected.tokens, "session total = the sum of the per-model deltas");
   assert.equal(p.thinkingTokens, CODEX_FIXTURE.expected.thinkingTokens);
   const byModel: Record<string, FixtureTokens> = {};
   for (const m of p.models) byModel[m.id] = { input: m.input, output: m.output, cacheRead: m.cacheRead, cacheCreation: m.cacheCreation };

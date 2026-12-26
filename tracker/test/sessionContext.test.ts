@@ -115,7 +115,7 @@ test("Claude Code: context.occupancyTokens is the LAST assistant turn's input+ca
 // not read at all.
 // =============================================================================
 
-test("Codex: context.occupancyTokens = the final snapshot's last_token_usage.input_tokens (full prompt, INCLUSIVE of cache -- not netted like tokens.input); windowTokens = model_context_window; model = the turn's model", () => {
+test("Codex: context.occupancyTokens = the final snapshot's last_token_usage.input_tokens (full prompt, INCLUSIVE of cache -- not netted like tokens.input); windowTokens = model_context_window; model = the turn's model", async () => {
   // Two token_count events. The FIRST is an old-style snapshot with only total_token_usage
   // (no last_token_usage / model_context_window at all) -- proves the final event's own
   // last_token_usage is what counts, not some running/first value.
@@ -153,7 +153,7 @@ test("Codex: context.occupancyTokens = the final snapshot's last_token_usage.inp
   const path = join(dir, "rollout-c-ctx.jsonl");
   writeFileSync(path, lines);
 
-  const s = summarizeFile(path, STATE, "codex");
+  const s = await summarizeFile(path, STATE, "codex");
   assert.ok(s, "the rollout has real usage and parses to a session");
   const context = (s as unknown as { context?: { occupancyTokens: number; model: string; windowTokens?: number; at?: string } }).context;
   assert.ok(context, "SessionSummary.context is present once last_token_usage/model_context_window are parsed (RED: not parsed today)");
@@ -163,7 +163,7 @@ test("Codex: context.occupancyTokens = the final snapshot's last_token_usage.inp
   assert.equal(context!.at, "2026-06-17T11:23:30.000Z", "the final token_count event's own timestamp");
 });
 
-test("Codex: a rollout with NO last_token_usage/model_context_window anywhere yields context undefined -- fail-soft, never a guess", () => {
+test("Codex: a rollout with NO last_token_usage/model_context_window anywhere yields context undefined -- fail-soft, never a guess", async () => {
   const lines = [
     JSON.stringify({ timestamp: "2026-06-17T11:21:51.000Z", type: "session_meta", payload: { id: "c-noctx" } }),
     JSON.stringify({ timestamp: "2026-06-17T11:21:52.000Z", type: "turn_context", payload: { model: "gpt-5.5" } }),
@@ -180,7 +180,7 @@ test("Codex: a rollout with NO last_token_usage/model_context_window anywhere yi
   const path = join(dir, "rollout-c-noctx.jsonl");
   writeFileSync(path, lines);
 
-  const s = summarizeFile(path, STATE, "codex");
+  const s = await summarizeFile(path, STATE, "codex");
   assert.ok(s, "the rollout still has real total_token_usage and parses to a session");
   const context = (s as unknown as { context?: unknown }).context;
   assert.equal(context, undefined, "no last_token_usage/model_context_window in the payload -- context must be absent, never fabricated from total_token_usage");

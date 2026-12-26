@@ -752,6 +752,14 @@ function driftedProviders(state: TrackerState): ProviderManifest[] {
   });
 }
 
+/** The one line `status` and the monitor print while compressed Codex rollouts sit unread
+ * because this Node has no built-in zstd; null when there are none. */
+function compressedSkippedNotice(state: TrackerState): string | null {
+  const skipped = state.scanHealth?.codex?.compressedSkipped ?? 0;
+  if (skipped <= 0) return null;
+  return `Codex: ${skipped} compressed session file(s) not read — reading them needs a Node with built-in zstd (22.15+)`;
+}
+
 /**
  * L19 per-engineer LIVE spend push — fail-silent, interactive-monitor-only.
  *
@@ -809,6 +817,7 @@ async function monitorLoop(): Promise<void> {
   let lastStatus = "Starting live monitor";
   let liveLineLength = 0;
   const driftWarnedIds = new Set<string>(); // once per PROVIDER per process — a provider that starts drifting hours in must still surface
+  let compressedSkippedWarned = false; // once per process, like the drift warning
   const liveSpendLast: { value: LiveSpendLast | null } = { value: null }; // L19 per-process push marker (throttle/idle)
 
   const ago = (t: number): string => {
@@ -899,6 +908,13 @@ async function monitorLoop(): Promise<void> {
           driftWarnedIds.add(p.id);
           console.log(`  ${ui.c.warn("!")} ${p.display}: transcripts changed shape — update the tracker: npx --yes deploy-forward@latest update`);
         }
+      }
+      // Same once-per-process discipline for compressed rollouts this Node cannot read.
+      const unread = compressedSkippedWarned ? null : compressedSkippedNotice(loadState());
+      if (unread) {
+        compressedSkippedWarned = true;
+        finishLiveLine();
+        console.log(`  ${ui.c.warn("!")} ${unread}`);
       }
     } catch (e) {
       const msg = (e as Error).message;
@@ -1117,6 +1133,8 @@ async function status(): Promise<void> {
   for (const p of driftedProviders(s)) {
     console.log(`  ${ui.c.warn("Drift")}     ${ui.c.dim(`${p.display}: transcripts changed shape — update the tracker: npx --yes deploy-forward@latest update`)}`);
   }
+  const unread = compressedSkippedNotice(s);
+  if (unread) console.log(`  ${ui.c.dim(unread)}`);
   // W3 soft-skip (providers.ts item 2): a SQLite-backed tool's data was FOUND on disk
   // but this Node's node:sqlite support is missing/too old to read it — a distinct,
   // actionable state from "not installed" (which stays silent). Never printed for a

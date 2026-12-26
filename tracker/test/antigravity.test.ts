@@ -81,6 +81,17 @@ function plannerLine(o: {
   return JSON.stringify({ ...line, ...(o.extra ?? {}) });
 }
 
+function checkpointLine(o: { step: number; ts: string; input?: number; cacheRead?: number; output?: number }): string {
+  return JSON.stringify({
+    step_index: o.step,
+    type: "CHECKPOINT",
+    created_at: o.ts,
+    input_tokens: o.input,
+    cache_read_tokens: o.cacheRead,
+    output_tokens: o.output,
+  });
+}
+
 function otherLine(o: { step: number; ts: string }): string {
   return JSON.stringify({ step_index: o.step, type: "INVENTED_PLUMBING_STEP", created_at: o.ts });
 }
@@ -188,6 +199,40 @@ test("parse: a repeated step_index yields one atom, and the last line wins", () 
     { input: 0, output: 0, cacheRead: 0 },
   );
   assert.deepEqual(sum, { input: 145, output: 15, cacheRead: 1450 }, "140+5 / 14+1 / 1400+50: the first copy of step 1 is replaced, not added");
+});
+
+test("parse: a CHECKPOINT that carries counters is a model call, credited to the model serving the conversation", () => {
+  const at = parseAntigravityTranscript([
+    plannerLine({ step: 1, ts: "2026-03-01T10:00:00.000Z", model: "gemini-test-a", input: 100, cacheRead: 20, output: 5 }),
+    checkpointLine({ step: 2, ts: "2026-03-01T10:01:00.000Z", input: 40, cacheRead: 300, output: 60 }),
+    plannerLine({ step: 3, ts: "2026-03-01T10:02:00.000Z", model: "gemini-test-b", input: 7, output: 3 }),
+  ].join("\n") + "\n");
+  assert.deepEqual(at.usage.map((u) => [u.model, u.tokens.input, u.tokens.cacheRead, u.tokens.output]), [
+    ["gemini-test-a", 100, 20, 5],
+    ["gemini-test-a", 40, 300, 60],
+    ["gemini-test-b", 7, 0, 3],
+  ]);
+  assert.equal(at.messageCount, 2, "a checkpoint is not a reply");
+  assert.equal(at.unknownLines, 0);
+});
+
+test("parse: a CHECKPOINT before any planner response is credited to \"unknown\", never to a later model", () => {
+  const at = parseAntigravityTranscript([
+    checkpointLine({ step: 1, ts: "2026-03-01T10:00:00.000Z", input: 40, cacheRead: 0, output: 6 }),
+    plannerLine({ step: 2, ts: "2026-03-01T10:01:00.000Z", model: "gemini-test-a", input: 7, output: 3 }),
+  ].join("\n") + "\n");
+  assert.deepEqual(at.usage.map((u) => u.model), ["unknown", "gemini-test-a"]);
+});
+
+test("parse: a CHECKPOINT without counters is plumbing, not drift, and a rewritten one counts once", () => {
+  const at = parseAntigravityTranscript([
+    plannerLine({ step: 1, ts: "2026-03-01T10:00:00.000Z", model: "gemini-test-a", input: 10, output: 5 }),
+    checkpointLine({ step: 2, ts: "2026-03-01T10:01:00.000Z" }),
+    checkpointLine({ step: 3, ts: "2026-03-01T10:02:00.000Z", input: 1, cacheRead: 1, output: 1 }),
+    checkpointLine({ step: 3, ts: "2026-03-01T10:02:00.000Z", input: 40, cacheRead: 300, output: 60 }),
+  ].join("\n") + "\n");
+  assert.deepEqual(at.usage.map((u) => u.tokens.output), [5, 60]);
+  assert.equal(at.unknownLines, 0);
 });
 
 test("parse: a torn final line is tolerated and the complete lines before it still count", () => {

@@ -285,13 +285,13 @@ export interface ShowcaseData {
  * every harness found on it. Never advances a cursor or digest: every scan gets a
  * fresh structuredClone throwaway.
  */
-export function readShowcaseData(now: number = Date.now()): ShowcaseData {
+export async function readShowcaseData(now: number = Date.now()): Promise<ShowcaseData> {
   const state = loadState();
 
   // ONE corpus for every surface: the same all-harness composition `usage` folds
   // (usageView.readAllHarnessSummaries), so the showcase, the CLI table, and the
   // localhost dashboard can never disagree about what this machine ran.
-  const harnessSummaries = readAllHarnessSummaries(structuredClone(state));
+  const harnessSummaries = await readAllHarnessSummaries(structuredClone(state));
 
   // Session = a summary carrying real usage; a fully-deduped fork tombstone (models: [])
   // is a bookkeeping record, not a session anyone ran.
@@ -307,7 +307,7 @@ export function readShowcaseData(now: number = Date.now()): ShowcaseData {
 
   // Trailing 30 local days, zero-filled ascending. readLocalDayRows already computes the
   // per-day spend/tokens (same fold usage --by-day prints); missing days are REAL zeros.
-  const dayRows = new Map(readLocalDayRows(now).map((r) => [r.day, r]));
+  const dayRows = new Map((await readLocalDayRows(now)).map((r) => [r.day, r]));
   const days: ShowcaseDay[] = [];
   let anyPriced = false;
   let spendSum = 0;
@@ -386,7 +386,7 @@ export function readShowcaseData(now: number = Date.now()): ShowcaseData {
     topAgent: topOf((s) => s.agents),
     days,
     spend30dUsd: anyPriced ? spendSum : null,
-    codexLimits: readLatestCodexRateLimits(),
+    codexLimits: await readLatestCodexRateLimits(),
     claude5h: computeCurrent5hBlock(collectRecentClaudeEntries(now), now),
     grokCredits: readLatestGrokCredits(),
   };
@@ -2570,7 +2570,7 @@ export async function runSuperStart(opts: SuperStartOptions = {}, io: ShowcaseIO
   const writeTabTitle = createTitleWriter(io, Date.now);
   // Interactive runs preload through the worker (instant feedback, no dead cursor);
   // scripted runs keep the plain synchronous read — no spinner, no escape codes.
-  const data = interactive ? await preloadData(io, opts.now, writeTabTitle) : readShowcaseData(opts.now);
+  const data = interactive ? await preloadData(io, opts.now, writeTabTitle) : await readShowcaseData(opts.now);
   if (data.totalSessions === 0 && data.tokenTotal === 0) {
     detachEarly();
     io.write(`  ${EMPTY_STATE}\n`);
