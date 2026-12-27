@@ -973,7 +973,97 @@
     "cacheRead": 0.1,
     "cacheCreation": 2.5
    }
+  ],
+  "claude-opus-5-6": [
+   {
+    "d": "2026-12-27",
+    "input": 4,
+    "output": 20,
+    "cacheRead": 0.2,
+    "cacheCreation": 5
+   }
+  ],
+  "claude-sonnet-5-6": [
+   {
+    "d": "2026-12-27",
+    "input": 2,
+    "output": 10,
+    "cacheRead": 0.1,
+    "cacheCreation": 2.5
+   }
+  ],
+  "gemini-helium": [
+   {
+    "d": "2026-12-27",
+    "input": 1.5,
+    "output": 7.5,
+    "cacheRead": 0.075,
+    "cacheCreation": 1.5
+   }
+  ],
+  "gpt-6-cyber": [
+   {
+    "d": "2026-12-27",
+    "input": 20,
+    "output": 100,
+    "cacheRead": 2,
+    "cacheCreation": 25
+   }
+  ],
+  "gpt-6-luna-healthcare": [
+   {
+    "d": "2026-12-27",
+    "input": 0.1,
+    "output": 0.5,
+    "cacheRead": 0.01,
+    "cacheCreation": 0.125
+   }
+  ],
+  "gpt-6.1-terra-healthcare": [
+   {
+    "d": "2026-12-27",
+    "input": 1,
+    "output": 5,
+    "cacheRead": 0.05,
+    "cacheCreation": 1.25
+   }
+  ],
+  "gpt-6.2-cyber": [
+   {
+    "d": "2026-12-27",
+    "input": 40,
+    "output": 200,
+    "cacheRead": 2,
+    "cacheCreation": 50
+   }
+  ],
+  "gpt-6.3-astra": [
+   {
+    "d": "2026-12-27",
+    "input": 8,
+    "output": 40,
+    "cacheRead": 0.4,
+    "cacheCreation": 10
+   }
+  ],
+  "gpt-6.3-astra-healthcare": [
+   {
+    "d": "2026-12-27",
+    "input": 8,
+    "output": 40,
+    "cacheRead": 0.4,
+    "cacheCreation": 10
+   }
+  ],
+  "gpt-6.3-astra-law": [
+   {
+    "d": "2026-12-27",
+    "input": 8,
+    "output": 40,
+    "cacheRead": 0.4,
+    "cacheCreation": 10
+   }
   ]
  },
- "updatedAt": "2026-12-26T18:05:52.538Z"
+ "updatedAt": "2026-12-27T18:29:21.968Z"
 }
