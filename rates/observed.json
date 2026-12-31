@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-30T23:50:39.089Z",
+  "generatedAt": "2026-12-31T20:32:44.959Z",
   "note": "Automated multi-source observation. The canonical table remains hand-verified against vendor pages; per-row `agreement` states how the sources relate. Never treat an aggregator value as vendor truth.",
   "canonicalTableVersion": 5,
   "sources": {
     "litellm": {
       "url": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
-      "fetchedAt": "2026-12-30T23:50:39.089Z"
+      "fetchedAt": "2026-12-31T20:32:44.959Z"
     },
     "modelsDev": {
       "url": "https://models.dev/api.json",
-      "fetchedAt": "2026-12-30T23:50:39.089Z"
+      "fetchedAt": "2026-12-31T20:32:44.959Z"
     }
   },
   "models": {
@@ -2173,14 +2173,8 @@
         "note": "VERIFY"
       },
       "litellm": null,
-      "modelsDev": {
-        "provider": "moonshotai",
-        "input": 0.95,
-        "output": 4,
-        "cacheRead": 0.16,
-        "cacheCreation": null
-      },
-      "agreement": "all-agree"
+      "modelsDev": null,
+      "agreement": "unobserved"
     },
     "kimi-k2.7-code": {
       "canonical": {
@@ -2191,14 +2185,8 @@
         "note": "VERIFY"
       },
       "litellm": null,
-      "modelsDev": {
-        "provider": "moonshotai",
-        "input": 0.95,
-        "output": 4,
-        "cacheRead": 0.19,
-        "cacheCreation": null
-      },
-      "agreement": "all-agree"
+      "modelsDev": null,
+      "agreement": "unobserved"
     },
     "kimi-k3": {
       "canonical": {
