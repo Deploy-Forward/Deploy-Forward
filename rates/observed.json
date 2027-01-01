@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-31T20:32:44.959Z",
+  "generatedAt": "2027-01-01T20:52:24.213Z",
   "note": "Automated multi-source observation. The canonical table remains hand-verified against vendor pages; per-row `agreement` states how the sources relate. Never treat an aggregator value as vendor truth.",
   "canonicalTableVersion": 5,
   "sources": {
     "litellm": {
       "url": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
-      "fetchedAt": "2026-12-31T20:32:44.959Z"
+      "fetchedAt": "2027-01-01T20:52:24.213Z"
     },
     "modelsDev": {
       "url": "https://models.dev/api.json",
-      "fetchedAt": "2026-12-31T20:32:44.959Z"
+      "fetchedAt": "2027-01-01T20:52:24.213Z"
     }
   },
   "models": {
@@ -667,9 +667,9 @@
       },
       "litellm": {
         "key": "gemini-3.6-flash",
-        "input": 0.75,
-        "output": 3.75,
-        "cacheRead": 0.075
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.15
       },
       "modelsDev": {
         "provider": "google",
@@ -678,7 +678,7 @@
         "cacheRead": 0.15,
         "cacheCreation": null
       },
-      "agreement": "sources-disagree"
+      "agreement": "drifts-from-canonical"
     },
     "gemini-3.7-flash": {
       "canonical": {
@@ -690,9 +690,9 @@
       },
       "litellm": {
         "key": "gemini-3.7-flash",
-        "input": 0.75,
-        "output": 3.75,
-        "cacheRead": 0.075
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.15
       },
       "modelsDev": {
         "provider": "google",
@@ -701,7 +701,7 @@
         "cacheRead": 0.15,
         "cacheCreation": null
       },
-      "agreement": "sources-disagree"
+      "agreement": "drifts-from-canonical"
     },
     "gemini-3.8-flash": {
       "canonical": {
@@ -713,9 +713,9 @@
       },
       "litellm": {
         "key": "gemini-3.8-flash",
-        "input": 0.75,
-        "output": 3.75,
-        "cacheRead": 0.075
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.15
       },
       "modelsDev": {
         "provider": "google",
@@ -724,7 +724,7 @@
         "cacheRead": 0.15,
         "cacheCreation": null
       },
-      "agreement": "sources-disagree"
+      "agreement": "drifts-from-canonical"
     },
     "gemini-4-argon": {
       "canonical": {
@@ -852,9 +852,9 @@
       },
       "litellm": {
         "key": "gemini-flash-latest",
-        "input": 0.75,
-        "output": 3.75,
-        "cacheRead": 0.075
+        "input": 1.5,
+        "output": 7.5,
+        "cacheRead": 0.15
       },
       "modelsDev": {
         "provider": "google",
@@ -863,7 +863,7 @@
         "cacheRead": 0.15,
         "cacheCreation": null
       },
-      "agreement": "sources-disagree"
+      "agreement": "drifts-from-canonical"
     },
     "gemini-flash-lite-latest": {
       "canonical": {
